@@ -57,6 +57,16 @@ The Independent JPEG Group credit is required by the actual compiled
 Natsuko has not changed these upstream files. Their original source comments
 retain the descriptions of changes made upstream in FFmpeg.
 
+## Offline OCR
+
+The application packages the Tesseract4Android 4.9.0 standard AAR, its four
+native libraries for each supported ABI and the English and Simplified Chinese
+tessdata_fast 4.1.0 models. The third-party source archive also carries the
+complete upstream Android build project, the sources of Tesseract, Leptonica,
+IJG libjpeg and libpng, both traineddata files, the original notices, the provenance record and
+checksums. See the [OCR dependency record](../third_party/ocr/README.md)
+for the individual licenses and rebuild procedure.
+
 ## Release source package
 
 For every distributed APK or AAB, retain the corresponding release revision and

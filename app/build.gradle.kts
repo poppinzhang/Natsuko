@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.OutputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 
 plugins {
@@ -132,6 +134,25 @@ val verifyEmbeddedMetadata = tasks.register("verifyEmbeddedMetadata") {
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyEmbeddedMetadata) }
 
+val verifyEmbeddedOcr = tasks.register("verifyEmbeddedOcr") {
+    val vendor = rootProject.file("third_party/ocr")
+    val module = "maven/cz/adaptech/tesseract4android/tesseract4android/4.9.0/tesseract4android-4.9.0"
+    val payload = listOf("$module.aar", "$module.pom", "assets/ocr/eng.traineddata", "assets/ocr/chi_sim.traineddata")
+    val checksums = vendor.resolve("SHA256SUMS")
+    inputs.files(payload.map(vendor::resolve), checksums)
+    doLast {
+        val hashes = checksums.readLines().associate { it.substringAfter("  ") to it.substringBefore("  ") }
+        for (path in payload) {
+            val digest = MessageDigest.getInstance("SHA-256")
+            DigestInputStream(vendor.resolve(path).inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == hashes[path]) {
+                "Bundled OCR checksum mismatch: $path"
+            }
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyEmbeddedOcr) }
+
 android {
     namespace = "com.poppinzhang.natsuko"
     compileSdk = 36
@@ -197,6 +218,8 @@ android {
             // Android installs these embedded PIE programs in its executable native library directory.
             useLegacyPackaging = true
             keepDebugSymbols += "**/libnatsuko_*.so"
+            // Keep the exact, already-stripped libraries from the checksum-pinned OCR AAR.
+            keepDebugSymbols += listOf("**/libtesseract.so", "**/libleptonica.so", "**/libjpeg.so", "**/libpngx.so")
         }
     }
 
@@ -205,6 +228,9 @@ android {
     sourceSets["main"].jniLibs.srcDir(rootProject.file("third_party/metadata/jniLibs"))
     sourceSets["main"].assets.srcDir(rootProject.file("third_party/metadata/assets"))
     sourceSets["main"].assets.srcDir(rootProject.file("third_party/metadata/notices"))
+
+    sourceSets["main"].assets.srcDir(rootProject.file("third_party/ocr/assets"))
+    sourceSets["main"].assets.srcDir(rootProject.file("third_party/ocr/notices"))
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -229,6 +255,7 @@ dependencies {
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
@@ -236,6 +263,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("com.google.zxing:core:3.5.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

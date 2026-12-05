@@ -9,7 +9,7 @@
 - `data/DocumentResolver`：从 `ContentResolver` 获取文件名和 MIME 类型。
 - `data/twitter/`：推文链接规范化、X 官方元数据解析与访问状态分类、本机加密登录态存储、HTTPS 流式下载与网络边界校验。
 - `data/update/`：应用更新。GitHub Release 版本信息解析与版本比较、受限 HTTPS 下载与校验，以及通过系统 `PackageInstaller` 覆盖安装。
-- `processing/`：图片/PDF/GIF 处理器、推特下载调度与可单测的布局、黑边检测和帧计划算法；图片调整的几何计算、单次重采样导出与试编码会话。
+- `processing/`：图片/PDF/GIF 处理器、推特下载调度与可单测的布局、黑边检测和帧计划算法；图片调整的几何计算、单次重采样导出与试编码会话；离线敏感信息识别（内置 Tesseract OCR、结构化与带标签敏感文本匹配、系统正脸检测、ZXing 二维码检测）与纯黑压平打码处理器。
 - `processing/video/FfmpegVideoEngine`：共用的视频处理入口，负责 FFprobe 元数据探测、FFmpeg 滤镜与编码流程；`FfmpegRunner` 管理原生进程、进度及取消。功能处理器负责 URI 暂存、任务目录和输出管理。当前和后续所有视频资源处理都复用此层。
 - `data/OutputRepository`：创建每次运行的应用专属目录，生成 FileProvider URI；存储层管理持久输出设置，并将成品直接发布到默认 Download 目录或获授权的自定义目录下的功能子目录，不创建用户可见的运行时间戳目录。
 
@@ -22,7 +22,7 @@
 界面文案通过 Android 语言资源解析；默认资源使用英文，简体中文、繁体中文、韩语和日文资源独立维护，后续功能同步维护全部五种语言。语言选择使用系统 `LocaleManager`，由 Android 保存并与系统应用语言设置同步。状态中的进度、错误及结果说明以资源标识和参数保留，在显示时根据当前配置解析，避免语言切换后残留旧文案。详见 [国际化与语言设置](i18n.md)。
 
 1. 用户在首页选择功能，系统选择器只显示匹配类型；推特下载进入链接输入页，复制图片位置先进入源信息图片选择页，由用户点击按钮后再打开系统文件选择器。也可在其他应用的分享面板中选择一个 Natsuko 功能。
-2. URI 经过去重、MIME/扩展名校验后进入对应流程。不匹配项被跳过，全部无效时显示错误。“去除黑边”在本地选择或分享导入后立即自动处理；“图片调整”与“图片分割”进入单图编辑页，多张分享时先由用户选择其中一张；其余功能进入配置页。
+2. URI 经过去重、MIME/扩展名校验后进入对应流程。不匹配项被跳过，全部无效时显示错误。“去除黑边”在本地选择或分享导入后立即自动处理；“图片调整”“图片分割”与“敏感信息打码”每次处理单张静态图片（多张分享时先由用户选择其中一张，“敏感信息打码”在设备本地识别候选区域后进入检查页）；其余功能进入配置页。
 3. 需要配置时，用户调整参数和顺序并开始处理；配置页保留在内存中。所有处理流程均显示进度并允许取消；去除黑边逐张处理，无需确认参数。
 4. 批处理中单个文件失败不会丢弃其他文件的成功结果；结果页同时展示成功文件和逐文件错误。去除黑边全部成功时返回首页，保留成功提示和“查看结果”入口；开始新工作流或重置前可重新打开最新成品。存在处理或用户目录保存失败时，直接进入结果页查看逐文件错误。
 5. 处理器先将输出写入应用专属目录。启用“保存至用户存储目录”时，随后自动保存到所设用户目录，结果页显示保存进度和实际保存位置；否则直接展示应用专属输出。
@@ -31,9 +31,9 @@
 
 ## 分享入口
 
-Manifest 定义十个带独立名称与 MIME 过滤器的 `activity-alias`：图片拼接、图片分割、去除黑边、图片转 PDF、PDF 转图片、视频转 GIF、下载推特视频（GIF）、下载推特图片、图片调整、复制图片位置。入口组件名决定功能，URI 同时从 `ClipData` 和 extras 读取，以兼容不同发送方。`CropBlackBorderShare` 接收 `image/*` 的 `ACTION_SEND` 和 `ACTION_SEND_MULTIPLE`，支持单张截图和多图分享导入。
+Manifest 定义十一个带独立名称与 MIME 过滤器的 `activity-alias`：图片拼接、图片分割、去除黑边、图片转 PDF、PDF 转图片、视频转 GIF、下载推特视频（GIF）、下载推特图片、图片调整、复制图片位置、敏感信息打码。入口组件名决定功能，URI 同时从 `ClipData` 和 extras 读取，以兼容不同发送方。`CropBlackBorderShare` 接收 `image/*` 的 `ACTION_SEND` 和 `ACTION_SEND_MULTIPLE`，支持单张截图和多图分享导入。
 
-分享导入会自动进入所选功能的处理流程。“去除黑边”使用固定的保守检测规则，导入后直接开始自动处理；四项文件配置功能在正式处理前保留配置确认。`ImageAdjustmentShare` 与 `ImageSplitShare` 接收单张或多张 `image/*`，进入对应单图编辑页，不触发自动处理；存在未导出编辑时，新的导入需先确认放弃。`DownloadTwitterVideoShare` 与 `DownloadTwitterImagesShare` 只接收 `text/plain` 的 `ACTION_SEND`，从 `EXTRA_TEXT` 与 `ClipData.text` 提取唯一推文链接，进入对应链接页后由用户点击下载，不解引用分享方提供的文件 URI。
+分享导入会自动进入所选功能的处理流程。“去除黑边”使用固定的保守检测规则，导入后直接开始自动处理；四项文件配置功能在正式处理前保留配置确认。`ImageAdjustmentShare`、`ImageSplitShare` 与 `SensitiveRedactionShare` 接收单张或多张 `image/*`（多张有效图片时先由用户选择其中一张），分别进入单图编辑页或离线识别后的打码检查页，不触发自动导出；存在未导出的图片调整编辑时，新的导入需先确认放弃。`DownloadTwitterVideoShare` 与 `DownloadTwitterImagesShare` 只接收 `text/plain` 的 `ACTION_SEND`，从 `EXTRA_TEXT` 与 `ClipData.text` 提取唯一推文链接，进入对应链接页后由用户点击下载，不解引用分享方提供的文件 URI。
 
 一次分享只导入一次。活动因配置变化重建时沿用已有工作流；用户按返回键结束分享任务后，再从最近任务打开它，系统会重新投递创建该任务的分享 Intent，并带上 `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`。`ShareImportParser.isNewShare` 将它识别为已经处理过的分享，应用直接显示首页，不重复导入或自动处理。此行为自 1.3.5 起提供，记录于 [CHANGELOG 的 1.3.5 条目](../CHANGELOG.md#135)。
 
@@ -78,6 +78,7 @@ FFmpeg 与 FFprobe 从官方源码构建，随 APK/AAB 内置，当前提供 `ar
 - PDF 按页、逐位图处理并及时回收；渲染输出最长边限制 4096 px。
 - 图片调整不使用 `BitmapLoader` 的 4096 px 缩小策略：导出只解码成品覆盖的源区域，缩小时按成品分辨率的 2 倍解码，单个位图不超过 5200 万像素，解码区域与成品合计不超过 8000 万像素，WebP 每边不超过 16383 px。超限时报告原因并引导用户使用「缩小尺寸」，不会自动缩小。
 - 图片分割预览以最长边 2560 px 的完整色深 sRGB 解码；正式分割按原图分辨率无损导出 PNG：2400 万像素以内单次解码后切片并逐张回收，超过 2400 万像素时通过 `ImageDecoder` 按切片区域逐张解码，单张切片不超过 5200 万像素，详见 [图片分割](image_split.md)。
+- 敏感信息打码限制编码输入不超过 96 MiB、静态图片最长边不超过 8192 px 且总像素不超过 1600 万，拒绝 GIF/WebP/APNG/HEIF/AVIF 动图或图像序列；读取时使用预先解除目录链接的临时文件避免残留未打码缓存，依次在最大 `2400 × 1440`（重叠 `160` px）的条带上运行内置 Tesseract（`eng+chi_sim`）并在最长边 `1280 px` 的 `RGB_565` 样本上检测正脸与二维码，最后在原方向 `sRGB` 位图副本上以纯黑不透明矩形压平导出无原图元数据的中性文件名 PNG，详见 [敏感信息打码](sensitive_redaction.md)。
 - 视频转 GIF 第一遍从整段视频均匀采样最多 32 帧、每帧宽高均不超过 160 px 的代表画面，生成全局自适应调色板。输入调色板分析的像素样本最多为 32 × 160 × 160 = 819,200，限制颜色直方图增长。第二遍按用户配置的尺寸和采样计划编码最多 300 帧，并应用 Sierra 颜色抖动；两遍的采样计划和缩放尺寸分别计算。
 - 两遍处理都需要解码源视频来取得样本，不缓存整段视频的已解码帧。调色板分析上限只约束颜色直方图，整体内存仍包括解码器参考帧、缩放及编码缓冲区，随源视频和输出尺寸变化。
 - GIF 播放帧率与视频采样间隔独立，改变采样间隔会改变所选画面及输出总时长。采样后以毫秒时间基准重建播放时间，再写入 GIF 的百分之一秒帧延迟，避免较大采样间隔丢失播放时间精度；最后一帧显式保留按所选帧率计算的显示时间。GIF 最多支持 256 色，复杂照片或渐变仍受格式本身限制。
@@ -91,6 +92,10 @@ FFmpeg 与 FFprobe 从官方源码构建，随 APK/AAB 内置，当前提供 `ar
 `CopyLocationProcessor` 将已授权 URI 流式复制到工作文件，由 `LocationMetadataEngine` 使用内置 ExifTool/Perl 读写位置。来源先校验有效坐标；目标逐张处理，通过可挂起回调等待冲突决策，策略限定在单批次内。原文件不修改，结果复用 `OutputRepository` 和 `UserStorageRepository`。
 
 Perl 可执行文件从安装器解压的 `nativeLibraryDir` 启动，受版本控制的 Perl 模块、ExifTool 模块和固定桥接脚本来自 APK assets。外部输入只作为参数和元数据处理，不执行 shell 命令；进程输出有长度限制，可取消并回收。重建资料见 `third_party/metadata/README.md`，交互说明见 [图片地理位置信息复制](copy_location.md)。
+
+## 敏感信息打码
+
+`SensitiveRedactionProcessor` 将单张静态图片解码为应用了 EXIF 方向的 `sRGB` 软件位图，由 `recognizeSensitiveRegions` 串行调用进程内 `SensitiveInfoDetector`（内置 `Tesseract4Android 4.9.0` 与 `tessdata_fast 4.1.0` 的 `eng+chi_sim` 模型，首次使用时原子安装至 `noBackupFilesDir`，不联网、不将识别文本写盘）与 `SensitiveVisualDetector`（系统 `FaceDetector` 正脸检测与内置 `ZXing Core` 二维码几何定位）。任一识别阶段失败均保留另一阶段的候选框并在检查页提示，无命中或双阶段失败时仍允许手动标记矩形。导出时直接在已审阅的内存位图副本上以关闭抗锯齿的不透明纯黑覆盖所选区域，编码为不含原图元数据、以 `redacted-<UUID>.png` 命名的 PNG，并复用 `OutputRepository` 与 `UserStorageRepository`。依赖来源与重建说明见 `third_party/ocr/README.md`，规则与边界见 [敏感信息打码](sensitive_redaction.md)。
 
 ## 应用更新
 

@@ -7,6 +7,8 @@ import com.poppinzhang.natsuko.model.userMessage
 import com.poppinzhang.natsuko.model.checkText
 import android.app.Application
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -60,6 +62,10 @@ import com.poppinzhang.natsuko.processing.ImageSplitGeometry
 import com.poppinzhang.natsuko.processing.ImageSplitProcessor
 import com.poppinzhang.natsuko.processing.CropBlackBorderProcessor
 import com.poppinzhang.natsuko.processing.ImagesToPdfProcessor
+import com.poppinzhang.natsuko.processing.SensitiveRecognition
+import com.poppinzhang.natsuko.processing.recognizeSensitiveRegions
+import com.poppinzhang.natsuko.processing.SensitiveInfoDetector
+import com.poppinzhang.natsuko.processing.SensitiveRedactionProcessor
 import com.poppinzhang.natsuko.processing.PdfToImagesProcessor
 import com.poppinzhang.natsuko.processing.VideoToGifProcessor
 import com.poppinzhang.natsuko.processing.DownloadTwitterImagesProcessor
@@ -86,10 +92,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW }
+enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, REDACTION_CHOOSE, REDACTION_REVIEW }
 
 enum class TwitterLoginStep { CONSENT, SIGN_IN }
 
@@ -124,6 +132,7 @@ data class NatsukoUiState(
     val copyLocation: CopyLocationUiState? = null,
     /** Several shared images: image adjustment edits only the one the user chooses. */
     val adjustmentChoices: List<InputItem> = emptyList(),
+    val redaction: RedactionState? = null,
     val split: ImageSplitState? = null,
     /** Several shared images: image split slices only the one the user chooses. */
     val splitChoices: List<InputItem> = emptyList(),
@@ -133,6 +142,9 @@ class NatsukoViewModel @JvmOverloads constructor(
     application: Application,
     appUpdater: AppUpdater = GitHubAppUpdater(application),
     private val twitterSessions: TwitterSessionStore = EncryptedTwitterSessionStore(application),
+    private val detectSensitiveRegions: suspend (Bitmap) -> SensitiveRecognition = {
+        recognizeSensitiveRegions(it, SensitiveInfoDetector(application)::detect)
+    },
     private val downloadTwitterImages: (suspend (
         String,
         (Int, Int, UiText) -> Unit,
@@ -158,6 +170,9 @@ class NatsukoViewModel @JvmOverloads constructor(
     private val videoToGifProcessor = VideoToGifProcessor(application, outputRepository)
     private val imageAdjustmentProcessor = ImageAdjustmentProcessor(application, outputRepository)
     private val imageSplitProcessor = ImageSplitProcessor(application, outputRepository)
+    private val redactionProcessor = SensitiveRedactionProcessor(application, outputRepository)
+    private var redactionLoadJob: Job? = null
+    private val redactionLoadMutex = Mutex()
     private val copyLocationProcessor = CopyLocationProcessor(application, outputRepository)
     private val locationSources = mutableSetOf<File>()
     private var locationDecision: CompletableDeferred<LocationConflictDecision>? = null
@@ -261,6 +276,11 @@ class NatsukoViewModel @JvmOverloads constructor(
             return
         }
         if (deferImportForAdjustment(PendingImport.Files(feature, uris))) return
+        if (mutableState.value.feature == Feature.SENSITIVE_REDACTION) {
+            // Invalidate the old review (and its export action) while new URIs are resolving.
+            redactionLoadJob?.cancel()
+            mutableState.value = freshState()
+        }
         importJob?.cancel()
         clearTwitterChaining()
         importJob = viewModelScope.launch {
@@ -272,6 +292,19 @@ class NatsukoViewModel @JvmOverloads constructor(
                 return@launch
             }
             releaseLocationSources()
+            if (feature == Feature.SENSITIVE_REDACTION) {
+                discardAdjustment()
+                discardSplit()
+                val skipped = invalid.takeIf { it.isNotEmpty() }?.let { text(R.string.backend_files_skipped, it.size) }
+                if (valid.size == 1) {
+                    startRedaction(valid.single(), skipped)
+                } else {
+                    mutableState.value = freshState().copy(
+                        screen = AppScreen.REDACTION_CHOOSE, feature = feature, inputs = valid, errorMessage = skipped,
+                    )
+                }
+                return@launch
+            }
             if (feature == Feature.IMAGE_ADJUSTMENT) {
                 val skipped = invalid.takeIf { it.isNotEmpty() }?.let { text(R.string.backend_files_skipped, it.size) }
                 discardSplit()
@@ -333,6 +366,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         clearTwitterChaining()
         discardAdjustment()
         discardSplit()
+        redactionLoadJob?.cancel()
         mutableState.value = freshState().copy(
             screen = AppScreen.COPY_LOCATION_SOURCE,
             feature = Feature.COPY_LOCATION,
@@ -505,6 +539,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         clearTwitterChaining()
         discardAdjustment()
         discardSplit()
+        redactionLoadJob?.cancel()
         mutableState.value = freshState().copy(
             screen = AppScreen.TWITTER_DOWNLOAD,
             feature = feature,
@@ -809,6 +844,10 @@ class NatsukoViewModel @JvmOverloads constructor(
         val snapshot = mutableState.value
         val feature = snapshot.feature ?: return
         if (feature == Feature.COPY_LOCATION) return // Targets start their own automatic batch.
+        if (feature == Feature.SENSITIVE_REDACTION) {
+            (snapshot.redaction as? RedactionState.Review)?.let(::exportRedaction)
+            return
+        }
         if (feature == Feature.IMAGE_ADJUSTMENT) {
             saveAdjustment()
             return
@@ -895,6 +934,7 @@ class NatsukoViewModel @JvmOverloads constructor(
                                 onProgress = progress,
                             )
                         }
+                        Feature.SENSITIVE_REDACTION -> error("Redaction exports through exportRedaction()")
                         Feature.IMAGE_ADJUSTMENT -> error("Image adjustment exports through saveAdjustment()")
                         Feature.COPY_LOCATION -> error("Location copying starts after target selection")
                     }
@@ -1108,6 +1148,7 @@ class NatsukoViewModel @JvmOverloads constructor(
             clearTwitterChaining()
             discardAdjustment()
             discardSplit()
+            redactionLoadJob?.cancel()
             releaseLocationSources()
             mutableState.value = freshState()
         }
@@ -1122,6 +1163,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         clearTwitterChaining()
         discardAdjustment()
         discardSplit()
+        redactionLoadJob?.cancel()
         mutableState.value = freshState()
     }
 
@@ -1493,6 +1535,104 @@ class NatsukoViewModel @JvmOverloads constructor(
         if (adjustment?.exportRequest != request) state else state.copy(adjustment = adjustment.copy(estimate = estimate))
     }
 
+    fun chooseRedactionImage(item: InputItem) {
+        val state = mutableState.value
+        if (isBusy() || state.screen != AppScreen.REDACTION_CHOOSE || item !in state.inputs) return
+        startRedaction(item)
+    }
+
+    private fun startRedaction(input: InputItem, message: UiText? = null) {
+        redactionLoadJob?.cancel()
+        mutableState.value = freshState().copy(
+            screen = AppScreen.REDACTION_REVIEW, feature = Feature.SENSITIVE_REDACTION,
+            redaction = RedactionState.Loading, errorMessage = message,
+        )
+        redactionLoadJob = viewModelScope.launch {
+            var unpublished: Bitmap? = null
+            try {
+                // A native decode or OCR call can take time to release memory on cancellation.
+                // Serialize replacements so rapid imports cannot accumulate full-size bitmaps.
+                val review = redactionLoadMutex.withLock {
+                    val bitmap = withContext(Dispatchers.IO) {
+                        redactionProcessor.load(input.uri).also { unpublished = it }
+                    }
+                    mutableState.update { it.copy(redaction = RedactionState.Recognizing) }
+                    val detection = withContext(Dispatchers.Default) { detectSensitiveRegions(bitmap) }
+                    val notice = when {
+                        detection.textFailed && detection.visualsFailed -> text(R.string.redaction_recognition_failed)
+                        detection.textFailed -> text(R.string.redaction_text_failed)
+                        detection.visualsFailed -> text(R.string.redaction_visuals_failed)
+                        detection.regions.isEmpty() -> text(R.string.redaction_no_detections)
+                        else -> null
+                    }
+                    RedactionState.Review(bitmap, detection.regions, notice)
+                }
+                ensureActive()
+                mutableState.update { it.copy(redaction = review) }
+                // Compose can retain this bitmap for drawing. Drop references on exit and
+                // let Android reclaim it only after both the UI and workers have released it.
+                unpublished = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                ensureActive()
+                mutableState.update { it.copy(redaction = RedactionState.Failed(error.userMessage(R.string.backend_image_invalid))) }
+            } catch (_: OutOfMemoryError) {
+                ensureActive()
+                mutableState.update { it.copy(redaction = RedactionState.Failed(text(R.string.redaction_memory_limit))) }
+            } finally {
+                unpublished?.recycle()
+            }
+        }
+    }
+
+    fun addRedactionRegion(review: RedactionState.Review, region: Rect) {
+        if (isBusy() || mutableState.value.redaction !== review) return
+        val mask = SensitiveRedactionProcessor.clamp(region, review.bitmap) ?: return
+        mutableState.update { it.copy(redaction = review.copy(regions = review.regions + mask)) }
+    }
+
+    fun removeRedactionRegion(review: RedactionState.Review, index: Int) {
+        if (isBusy() || mutableState.value.redaction !== review || index !in review.regions.indices) return
+        mutableState.update { it.copy(redaction = review.copy(regions = review.regions.toMutableList().apply { removeAt(index) })) }
+    }
+
+    fun exportRedaction(review: RedactionState.Review) {
+        val state = mutableState.value
+        if (isBusy() || state.screen != AppScreen.REDACTION_REVIEW || state.redaction !== review || review.regions.isEmpty()) return
+        mutableState.update { it.copy(isProcessing = true, errorMessage = null, progress = ProcessingProgress(0, 0, text(R.string.redaction_saving))) }
+        processingJob = viewModelScope.launch {
+            var unpublished: OutputArtifact? = null
+            try {
+                val artifact = withContext(Dispatchers.IO) {
+                    val work = currentCoroutineContext()
+                    redactionProcessor.export(review.bitmap, review.regions) { work.ensureActive() }.also { unpublished = it }
+                }
+                mutableState.update {
+                    it.copy(screen = AppScreen.RESULT, redaction = null, isProcessing = false, outcome = ProcessingOutcome(listOf(artifact)))
+                }
+                unpublished = null
+                if (mutableState.value.storageSettings.enabled) saveCurrentOutputs()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                ensureActive()
+                mutableState.update { it.copy(errorMessage = error.userMessage(R.string.backend_write_image_failed)) }
+            } catch (_: OutOfMemoryError) {
+                ensureActive()
+                mutableState.update { it.copy(errorMessage = text(R.string.redaction_memory_limit)) }
+            } finally {
+                unpublished?.file?.let { file ->
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        file.delete()
+                        file.parentFile?.delete()
+                    }
+                }
+                mutableState.update { if (it.redaction === review) it.copy(isProcessing = false) else it }
+            }
+        }
+    }
+
     fun chooseSplitImage(item: InputItem) {
         val state = mutableState.value
         if (isBusy() || state.screen != AppScreen.SPLIT_CHOOSE || item !in state.splitChoices) return
@@ -1770,6 +1910,10 @@ class NatsukoViewModel @JvmOverloads constructor(
         releaseLocationSources()
         discardAdjustment()
         discardSplit()
+        redactionLoadJob?.cancel()
+        if (mutableState.value.feature == Feature.SENSITIVE_REDACTION) {
+            mutableState.update { it.copy(redaction = null, inputs = emptyList()) }
+        }
         super.onCleared()
     }
 
@@ -1777,7 +1921,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         val mime = item.mimeType.orEmpty().lowercase()
         val extension = item.displayName.substringAfterLast('.', "").lowercase()
         return when (feature) {
-            Feature.CROP_BLACK_BORDER, Feature.IMAGE_MERGE, Feature.IMAGES_TO_PDF, Feature.IMAGE_ADJUSTMENT, Feature.IMAGE_SPLIT ->
+            Feature.CROP_BLACK_BORDER, Feature.IMAGE_MERGE, Feature.IMAGES_TO_PDF, Feature.IMAGE_ADJUSTMENT, Feature.IMAGE_SPLIT, Feature.SENSITIVE_REDACTION ->
                 mime.startsWith("image/") || extension in IMAGE_EXTENSIONS
             Feature.PDF_TO_IMAGES -> mime == "application/pdf" || extension == "pdf"
             Feature.VIDEO_TO_GIF -> mime.startsWith("video/") || extension in VIDEO_EXTENSIONS

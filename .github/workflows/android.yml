@@ -41,6 +41,7 @@ jobs:
         run: |
           ./scripts/test-package.sh
           python3 scripts/test_verify_open_source.py
+          python3 scripts/test_verify_ocr.py
           python3 scripts/test_verify_ffmpeg.py
           python3 scripts/test_verify_metadata.py
           python3 scripts/test-location-metadata.py

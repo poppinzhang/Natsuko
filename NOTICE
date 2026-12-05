@@ -6,7 +6,7 @@ under the Apache License, Version 2.0. See LICENSE for the full terms.
 
 Third-party components retain their own copyrights and licenses. See
 THIRD_PARTY_NOTICES.md, third_party/licenses/, third_party/ffmpeg/notices/,
-and the application's About screen for their notices and license texts.
+third_party/ocr/notices/, and the application's About screen for their notices and license texts.
 FFmpeg is licensed under LGPL-2.1-or-later; it is not relicensed under Apache-2.0.
 
 The character artwork in natsuko.png and its resized app-icon derivatives is

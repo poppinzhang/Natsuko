@@ -16,6 +16,8 @@ AAR/JAR by `app/open-source.gradle`.
 | JetBrains-Annotations-LICENSE.txt | https://raw.githubusercontent.com/JetBrains/java-annotations/23.0.0/LICENSE.txt |
 | JSpecify-LICENSE.txt | https://raw.githubusercontent.com/jspecify/jspecify/v1.0.0/LICENSE |
 | Guava-NOTICE.txt | Copyright/license header of ListenableFuture.java, source link retained in file |
+| ZXing-LICENSE.txt | https://raw.githubusercontent.com/zxing/zxing/zxing-3.5.4/LICENSE |
+| ZXing-NOTICE.txt | https://raw.githubusercontent.com/zxing/zxing/zxing-3.5.4/NOTICE |
 
 The repository root LICENSE is the unmodified official text downloaded from
 https://www.apache.org/licenses/LICENSE-2.0.txt. AndroidX's root text is generic;

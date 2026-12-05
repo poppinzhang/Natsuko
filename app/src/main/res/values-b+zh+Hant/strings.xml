@@ -10,4 +10,23 @@
     <string name="share_download_twitter_images">下載推特圖片 · Natsuko</string>
     <string name="share_image_adjustment">圖片調整 · Natsuko</string>
     <string name="share_image_split">圖片分割 · Natsuko</string>
+    <string name="feature_sensitive_redaction">敏感資訊遮蔽</string>
+    <string name="share_sensitive_redaction">敏感資訊遮蔽 · Natsuko</string>
+    <string name="feature_sensitive_redaction_description">在裝置上辨識敏感資訊，確認後以黑色遮蔽選取區域</string>
+    <string name="redaction_choose_title">選擇要遮蔽的圖片</string>
+    <string name="redaction_loading">正在開啟圖片…</string>
+    <string name="redaction_recognizing">正在裝置上辨識敏感資訊…</string>
+    <string name="redaction_no_detections">未自動辨識出需要遮蔽的區域。</string>
+    <string name="redaction_text_failed">文字辨識未能完成。請檢查圖片，手動標記敏感文字。</string>
+    <string name="redaction_visuals_failed">人臉和 QR Code 辨識未能完成。請檢查圖片，手動標記人臉和 QR Code。</string>
+    <string name="redaction_recognition_failed">自動辨識未能完成。請檢查圖片，手動標記要遮蔽的區域。</string>
+    <string name="redaction_pixel_limit">請選擇總像素不超過 1600 萬且最長邊不超過 8192 像素的圖片。</string>
+    <string name="redaction_input_size_limit">請選擇不超過 96 MiB 的圖片檔案。</string>
+    <string name="redaction_memory_limit">記憶體不足，無法遮蔽這張圖片。請嘗試較小的圖片。</string>
+    <string name="redaction_animated">請選擇靜態圖片，目前不支援遮蔽動態圖片。</string>
+    <string name="redaction_mask_required">請至少標記一個要遮蔽的區域後再匯出。</string>
+    <string name="redaction_saving">正在儲存遮蔽後的 PNG…</string>
+    <plurals name="redaction_choose_hint">
+        <item quantity="other">從分享的 %1$d 張圖片中選擇一張進行遮蔽。</item>
+    </plurals>
 </resources>

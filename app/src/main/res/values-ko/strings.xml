@@ -10,4 +10,23 @@
     <string name="share_download_twitter_images">Twitter 이미지 다운로드 · Natsuko</string>
     <string name="share_image_adjustment">이미지 조정 · Natsuko</string>
     <string name="share_image_split">이미지 분할 · Natsuko</string>
+    <string name="feature_sensitive_redaction">민감 정보 가리기</string>
+    <string name="share_sensitive_redaction">민감 정보 가리기 · Natsuko</string>
+    <string name="feature_sensitive_redaction_description">기기에서 민감 정보를 찾아 확인하고 선택한 영역을 검게 가립니다</string>
+    <string name="redaction_choose_title">정보를 가릴 이미지 선택</string>
+    <string name="redaction_loading">이미지 여는 중…</string>
+    <string name="redaction_recognizing">기기에서 민감 정보를 찾는 중…</string>
+    <string name="redaction_no_detections">자동으로 찾은 영역이 없습니다.</string>
+    <string name="redaction_text_failed">텍스트 감지를 완료하지 못했습니다. 이미지를 확인하고 민감한 텍스트를 직접 표시하세요.</string>
+    <string name="redaction_visuals_failed">얼굴과 QR 코드 감지를 완료하지 못했습니다. 이미지를 확인하고 얼굴과 QR 코드를 직접 표시하세요.</string>
+    <string name="redaction_recognition_failed">자동 감지를 완료하지 못했습니다. 이미지를 확인하고 가릴 영역을 직접 표시하세요.</string>
+    <string name="redaction_pixel_limit">총 1,600만 픽셀 이하이고 가장 긴 변이 8192픽셀 이하인 이미지를 선택하세요.</string>
+    <string name="redaction_input_size_limit">96MiB 이하의 이미지 파일을 선택하세요.</string>
+    <string name="redaction_memory_limit">이 이미지의 정보를 가릴 메모리가 부족합니다. 더 작은 이미지를 선택하세요.</string>
+    <string name="redaction_animated">정지 이미지를 선택하세요. 움직이는 이미지의 정보는 가릴 수 없습니다.</string>
+    <string name="redaction_mask_required">내보내려면 가릴 영역을 하나 이상 표시하세요.</string>
+    <string name="redaction_saving">가린 이미지를 PNG로 저장하는 중…</string>
+    <plurals name="redaction_choose_hint">
+        <item quantity="other">공유된 이미지 %1$d개 중 정보를 가릴 이미지 하나를 선택하세요.</item>
+    </plurals>
 </resources>

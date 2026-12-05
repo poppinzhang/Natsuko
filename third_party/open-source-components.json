@@ -88,6 +88,69 @@
       "licenseFiles": [
         "zlib-LICENSE.txt"
       ]
+    },
+    {
+      "id": "tesseract",
+      "name": "Tesseract OCR",
+      "version": "5.5.1",
+      "license": "Apache-2.0",
+      "url": "https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0/tesseract4android/src/main/cpp/tesseract",
+      "licenseFiles": [
+        "Tesseract-LICENSE.txt",
+        "Tesseract-AUTHORS.txt"
+      ]
+    },
+    {
+      "id": "leptonica",
+      "name": "Leptonica",
+      "version": "1.85.0",
+      "license": "BSD-2-Clause",
+      "url": "https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0/tesseract4android/src/main/cpp/leptonica",
+      "licenseFiles": [
+        "Leptonica-LICENSE.txt",
+        "Leptonica-pngio-NOTICE.txt"
+      ]
+    },
+    {
+      "id": "ocr-libjpeg",
+      "name": "IJG libjpeg",
+      "version": "9f",
+      "license": "IJG",
+      "url": "https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0/tesseract4android/src/main/cpp/libjpeg",
+      "licenseFiles": [
+        "IJG-README.txt"
+      ]
+    },
+    {
+      "id": "ocr-libpng",
+      "name": "libpng",
+      "version": "1.6.48",
+      "license": "libpng-2.0",
+      "url": "https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0/tesseract4android/src/main/cpp/libpng",
+      "licenseFiles": [
+        "libpng-LICENSE.txt"
+      ]
+    },
+    {
+      "id": "tessdata-fast",
+      "name": "tessdata_fast (eng, chi_sim)",
+      "version": "4.1.0",
+      "license": "Apache-2.0",
+      "url": "https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0",
+      "licenseFiles": [
+        "tessdata_fast-LICENSE.txt"
+      ]
+    },
+    {
+      "id": "ocr-ndk",
+      "name": "Android NDK (OCR)",
+      "version": "r27c · Clang 18.0.3",
+      "license": "Apache-2.0 WITH LLVM-exception / NDK component licenses",
+      "url": "https://github.com/android/ndk/releases/tag/r27c",
+      "licenseFiles": [
+        "OCR-LLVM-NOTICE.txt",
+        "OCR-NDK-SYSROOT-NOTICE.txt"
+      ]
     }
   ],
   "components": {
@@ -739,6 +802,15 @@
         "third_party/licenses/Guava-NOTICE.txt"
       ]
     },
+    "com.google.zxing:core:3.5.4": {
+      "name": "ZXing Core",
+      "license": "Apache-2.0",
+      "url": "https://github.com/zxing/zxing/tree/zxing-3.5.4/core",
+      "noticeFiles": [
+        "third_party/licenses/ZXing-LICENSE.txt",
+        "third_party/licenses/ZXing-NOTICE.txt"
+      ]
+    },
     "org.jetbrains.kotlin:kotlin-stdlib:2.2.21": {
       "name": "org.jetbrains.kotlin:kotlin-stdlib",
       "license": "Apache-2.0",
@@ -786,6 +858,15 @@
       "url": "https://github.com/jspecify/jspecify/tree/v1.0.0",
       "noticeFiles": [
         "third_party/licenses/JSpecify-LICENSE.txt"
+      ]
+    },
+    "cz.adaptech.tesseract4android:tesseract4android:4.9.0": {
+      "name": "Tesseract4Android",
+      "license": "Apache-2.0",
+      "url": "https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0",
+      "noticeFiles": [
+        "third_party/ocr/notices/Tesseract4Android-LICENSE.txt",
+        "third_party/ocr/notices/Tesseract4Android-NOTICE.txt"
       ]
     }
   }

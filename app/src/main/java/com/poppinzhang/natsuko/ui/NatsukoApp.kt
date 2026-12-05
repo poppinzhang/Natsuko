@@ -154,6 +154,9 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
     val splitPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { viewModel.acceptSelection(Feature.IMAGE_SPLIT, listOf(it)) }
     }
+    val redactionPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { viewModel.acceptSelection(Feature.SENSITIVE_REDACTION, listOf(it)) }
+    }
     val locationSourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.importLocationSources(listOf(it)) }
     }
@@ -205,6 +208,7 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
             Feature.DOWNLOAD_TWITTER_IMAGES -> viewModel.openTwitterDownload(Feature.DOWNLOAD_TWITTER_IMAGES)
             Feature.COPY_LOCATION -> viewModel.openCopyLocation()
             Feature.IMAGE_ADJUSTMENT -> adjustmentPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            Feature.SENSITIVE_REDACTION -> redactionPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             Feature.IMAGE_SPLIT -> splitPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
     }
@@ -297,7 +301,10 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
             onContinueEditing = viewModel::continueAdjustmentEditing,
             onContinueSplitEditing = viewModel::continueSplitEditing,
         )
-        AppScreen.ADJUST_CHOOSE -> ImageAdjustmentChooserScreen(
+        AppScreen.ADJUST_CHOOSE -> SingleImageChooserScreen(
+            title = R.string.adjust_choose_title,
+            hint = R.plurals.adjust_choose_hint,
+            tag = "adjust",
             choices = state.adjustmentChoices,
             onBack = viewModel::back,
             onChoose = viewModel::chooseAdjustmentImage,
@@ -308,7 +315,28 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
         AppScreen.ADJUST_EXPORT -> state.adjustment?.let {
             ImageAdjustmentExportScreen(it, isBusy = state.isProcessing || state.isSavingToUserStorage, viewModel = viewModel)
         }
-        AppScreen.SPLIT_CHOOSE -> ImageSplitChooserScreen(
+        AppScreen.REDACTION_CHOOSE -> SingleImageChooserScreen(
+            title = R.string.redaction_choose_title,
+            hint = R.plurals.redaction_choose_hint,
+            tag = "redaction",
+            choices = state.inputs,
+            onBack = viewModel::back,
+            onChoose = viewModel::chooseRedactionImage,
+        )
+        AppScreen.REDACTION_REVIEW -> state.redaction?.let { redaction ->
+            RedactionWorkflowScreen(
+                state = redaction,
+                onBack = viewModel::back,
+                onRepick = { pick(Feature.SENSITIVE_REDACTION) },
+                onAdd = viewModel::addRedactionRegion,
+                onRemove = viewModel::removeRedactionRegion,
+                onExport = viewModel::exportRedaction,
+            )
+        }
+        AppScreen.SPLIT_CHOOSE -> SingleImageChooserScreen(
+            title = R.string.split_choose_title,
+            hint = R.plurals.split_choose_hint,
+            tag = "split",
             choices = state.splitChoices,
             onBack = viewModel::back,
             onChoose = viewModel::chooseSplitImage,
@@ -457,7 +485,7 @@ private fun ConfigurationScreen(
             }
             item { HorizontalDivider() }
             when (feature) {
-                Feature.CROP_BLACK_BORDER, Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES, Feature.IMAGE_ADJUSTMENT, Feature.COPY_LOCATION, Feature.IMAGE_SPLIT -> Unit
+                Feature.CROP_BLACK_BORDER, Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES, Feature.IMAGE_ADJUSTMENT, Feature.COPY_LOCATION, Feature.IMAGE_SPLIT, Feature.SENSITIVE_REDACTION -> Unit
                 Feature.IMAGE_MERGE -> item { MergeSettings(state.mergeOptions, onMergeDirection, onMergeColor, onMergeSpacing) }
                 Feature.IMAGES_TO_PDF -> item {
                     PdfSettings(state.imagesToPdfOptions, onPdfMode, onPdfPage, onPdfOrientation, onPdfMargin)

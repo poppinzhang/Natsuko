@@ -85,6 +85,7 @@ release_notes="$(awk -v version="$VERSION_NAME" -v unsigned="$unsigned" '
 # Check these before building so a missing legal file cannot replace an old package.
 compliance_files=(
   LICENSE NOTICE THIRD_PARTY_NOTICES.md
+  third_party/ocr/README.md third_party/ocr/provenance.json third_party/ocr/SHA256SUMS scripts/verify-ocr.py
   third_party/metadata/README.md third_party/metadata/provenance.json third_party/metadata/SHA256SUMS
   scripts/build-metadata-runtime.sh scripts/prepare-exiftool.py scripts/verify-metadata.py scripts/test-location-metadata.py
   app/src/main/assets/metadata/location_bridge.pl
@@ -97,6 +98,7 @@ compliance_files=(
 )
 source_directories=(
   app/src/androidTest/assets/location
+  third_party/ocr/sources third_party/ocr/assets third_party/ocr/notices
   third_party/metadata/sources third_party/metadata/build-config third_party/metadata/notices
   third_party/ffmpeg/sources
   third_party/ffmpeg/build-config
@@ -160,6 +162,7 @@ mv "$staging_dir/$release_apk" "$staging_dir/$package_apk"
 python3 scripts/verify-open-source.py "${artifacts[@]}"
 python3 scripts/verify-ffmpeg.py "${artifacts[@]}"
 python3 scripts/verify-metadata.py "${artifacts[@]}"
+python3 scripts/verify-ocr.py "${artifacts[@]}"
 cp CHANGELOG.md version.properties LICENSE NOTICE THIRD_PARTY_NOTICES.md "$staging_dir/"
 printf '%s\n' "$release_notes" > "$staging_dir/RELEASE_NOTES.md"
 if [[ -f app/build/outputs/mapping/release/mapping.txt ]]; then
@@ -189,7 +192,7 @@ cat > "$source_dir/README.md" <<SOURCE_README
 # Natsuko $VERSION_NAME — corresponding third-party sources
 
 This archive accompanies the Natsuko application artifacts in the same release.
-It contains the original FFmpeg, dav1d, ExifTool, Perl and perl-cross source archives, their license notices,
+It contains the original FFmpeg, dav1d, ExifTool, Perl, perl-cross and Tesseract4Android source archives, their license notices,
 source provenance, the shipped executable checksums, build configuration reports,
 and the scripts needed to rebuild both Android ABIs. It also contains the
 application's reviewed dependency inventory and complete license texts under
@@ -197,6 +200,8 @@ third_party/open-source-components.json and third_party/licenses/. See
 third_party/ffmpeg/README.md and third_party/metadata/README.md for tool prerequisites and detailed instructions,
 and [docs/native_licenses.md](docs/native_licenses.md) for distribution and
 replacement instructions.
+
+For the OCR library, see third_party/ocr/README.md for its pinned build and model sources.
 
 From this extracted directory, with Android NDK r28c installed:
 

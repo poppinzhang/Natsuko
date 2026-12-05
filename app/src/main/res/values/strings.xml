@@ -10,4 +10,24 @@
     <string name="share_download_twitter_images">Download Twitter images · Natsuko</string>
     <string name="share_image_adjustment">Adjust image · Natsuko</string>
     <string name="share_image_split">Split image · Natsuko</string>
+    <string name="feature_sensitive_redaction">Redact sensitive info</string>
+    <string name="share_sensitive_redaction">Redact sensitive info · Natsuko</string>
+    <string name="feature_sensitive_redaction_description">Detect sensitive information on this device and review which areas to black out</string>
+    <string name="redaction_choose_title">Choose an image to redact</string>
+    <string name="redaction_loading">Opening image…</string>
+    <string name="redaction_recognizing">Looking for sensitive information on this device…</string>
+    <string name="redaction_no_detections">No areas were suggested automatically.</string>
+    <string name="redaction_text_failed">Text detection could not finish. Check the image for sensitive text and mark it manually.</string>
+    <string name="redaction_visuals_failed">Face and QR code detection could not finish. Check for faces and QR codes and mark them manually.</string>
+    <string name="redaction_recognition_failed">Automatic detection could not finish. Check the image and mark the areas to hide manually.</string>
+    <string name="redaction_pixel_limit">Choose an image with at most 16 megapixels and no side longer than 8192 px.</string>
+    <string name="redaction_input_size_limit">Choose an image file of 96 MiB or less.</string>
+    <string name="redaction_memory_limit">There is not enough memory to redact this image. Try a smaller image.</string>
+    <string name="redaction_animated">Choose a still image. Animated images cannot be redacted.</string>
+    <string name="redaction_mask_required">Mark at least one area to hide before exporting.</string>
+    <string name="redaction_saving">Saving redacted PNG…</string>
+    <plurals name="redaction_choose_hint">
+        <item quantity="one">Choose the shared image to redact (%1$d image).</item>
+        <item quantity="other">Choose one of the %1$d shared images to redact.</item>
+    </plurals>
 </resources>

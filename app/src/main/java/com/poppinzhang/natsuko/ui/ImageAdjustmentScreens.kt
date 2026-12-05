@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -67,11 +66,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -89,65 +86,12 @@ import com.poppinzhang.natsuko.model.AdjustmentExportSettings
 import com.poppinzhang.natsuko.model.AdjustmentFormat
 import com.poppinzhang.natsuko.model.AdjustmentTool
 import com.poppinzhang.natsuko.model.CropAspect
-import com.poppinzhang.natsuko.model.InputItem
 import com.poppinzhang.natsuko.processing.AdjustmentEditing
 import com.poppinzhang.natsuko.processing.AdjustmentGeometry
 import com.poppinzhang.natsuko.processing.ResolvedAdjustment
 import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-@Composable
-internal fun ImageAdjustmentChooserScreen(
-    choices: List<InputItem>,
-    onBack: () -> Unit,
-    onChoose: (InputItem) -> Unit,
-) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.adjust_choose_title)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.main_back)) } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).testTag("adjust-choices"),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                Text(
-                    pluralStringResource(R.plurals.adjust_choose_hint, choices.size, choices.size),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            itemsIndexed(choices, key = { _, item -> item.uri.toString() }) { index, item ->
-                val thumbnail = rememberInputThumbnailState(item, thumbnailSizePx = 192)
-                Card(
-                    onClick = { onChoose(item) },
-                    modifier = Modifier.fillMaxWidth().testTag("adjust-choice-$index"),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))) {
-                            ThumbnailContent(thumbnail, Modifier.fillMaxSize(), ContentScale.Crop)
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(item.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                            item.mimeType?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 internal fun ImageAdjustmentEditorScreen(

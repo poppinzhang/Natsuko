@@ -46,6 +46,7 @@ write_version() { printf 'VERSION_NAME=1.0.0\nVERSION_CODE=3\n' > version.proper
 write_changelog() { printf '# Changelog\n\n## unstaged\n\n## 1.0.0\n\n- Current features.\n\n## 0.9.0\n\n- Old features.\n' > CHANGELOG.md; }
 compliance_files=(
   LICENSE NOTICE THIRD_PARTY_NOTICES.md
+  third_party/ocr/README.md third_party/ocr/provenance.json third_party/ocr/SHA256SUMS scripts/verify-ocr.py
   third_party/metadata/README.md third_party/metadata/provenance.json third_party/metadata/SHA256SUMS
   scripts/build-metadata-runtime.sh scripts/prepare-exiftool.py scripts/verify-metadata.py scripts/test-location-metadata.py
   app/src/main/assets/metadata/location_bridge.pl
@@ -56,6 +57,7 @@ compliance_files=(
 )
 source_directories=(
   app/src/androidTest/assets/location
+  third_party/ocr/sources third_party/ocr/assets third_party/ocr/notices
   third_party/metadata/sources third_party/metadata/build-config third_party/metadata/notices
   third_party/ffmpeg/sources third_party/ffmpeg/build-config third_party/ffmpeg/notices
   third_party/licenses
@@ -86,6 +88,7 @@ failure_flag = {
     "verify-open-source.py": "FAIL_LICENSE_AUDIT",
     "verify-ffmpeg.py": "FAIL_NATIVE_AUDIT",
     "verify-metadata.py": "FAIL_METADATA_AUDIT",
+    "verify-ocr.py": "FAIL_OCR_AUDIT",
 }[name]
 if os.environ.get(failure_flag) == "true":
     raise SystemExit(f"Artifact compliance audit failed: {name}")
@@ -94,6 +97,7 @@ with open("verification-calls", "a") as log:
 MOCK
   cp scripts/verify-open-source.py scripts/verify-ffmpeg.py
   cp scripts/verify-open-source.py scripts/verify-metadata.py
+  cp scripts/verify-open-source.py scripts/verify-ocr.py
 }
 expect_failure() {
   local expected="$1"
@@ -167,6 +171,7 @@ done
 [[ "$(awk '/^verify-open-source.py$/ { count++ } END { print count }' verification-calls)" == 2 ]]
 [[ "$(awk '/^verify-ffmpeg.py$/ { count++ } END { print count }' verification-calls)" == 2 ]]
 [[ "$(awk '/^verify-metadata.py$/ { count++ } END { print count }' verification-calls)" == 2 ]]
+[[ "$(awk '/^verify-ocr.py$/ { count++ } END { print count }' verification-calls)" == 2 ]]
 [[ "$(cat github-output)" == version=1.0.0 ]]
 [[ "$(cat dist/1.0.0.backup.*/previous-package)" == previous ]]
 awk '/SIGNING_STATUS=signed-release/ { found = 1 } END { exit !found }' dist/1.0.0/BUILD_INFO.properties
@@ -203,6 +208,8 @@ cmp previous-checksums dist/1.0.0/SHA256SUMS
 expect_failure 'Artifact compliance audit failed: verify-ffmpeg.py' env FAIL_NATIVE_AUDIT=true ./scripts/package.sh
 cmp previous-checksums dist/1.0.0/SHA256SUMS
 expect_failure 'Artifact compliance audit failed: verify-metadata.py' env FAIL_METADATA_AUDIT=true ./scripts/package.sh
+cmp previous-checksums dist/1.0.0/SHA256SUMS
+expect_failure 'Artifact compliance audit failed: verify-ocr.py' env FAIL_OCR_AUDIT=true ./scripts/package.sh
 cmp previous-checksums dist/1.0.0/SHA256SUMS
 # Verify the previous payloads too, rather than only retaining their checksum file.
 (cd dist/1.0.0 && shasum -a 256 -c SHA256SUMS) > test.log

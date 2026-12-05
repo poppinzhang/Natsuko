@@ -10,4 +10,23 @@
     <string name="share_download_twitter_images">Twitterの画像をダウンロード · Natsuko</string>
     <string name="share_image_adjustment">画像を調整 · Natsuko</string>
     <string name="share_image_split">画像を分割 · Natsuko</string>
+    <string name="feature_sensitive_redaction">機密情報を黒塗り</string>
+    <string name="share_sensitive_redaction">機密情報を黒塗り · Natsuko</string>
+    <string name="feature_sensitive_redaction_description">端末上で機密情報を検出し、確認した範囲を黒く塗りつぶします</string>
+    <string name="redaction_choose_title">黒塗りする画像を選択</string>
+    <string name="redaction_loading">画像を開いています…</string>
+    <string name="redaction_recognizing">端末上で機密情報を検出しています…</string>
+    <string name="redaction_no_detections">自動検出された範囲はありません。</string>
+    <string name="redaction_text_failed">文字の検出を完了できませんでした。画像を確認し、隠したい文字を手動で指定してください。</string>
+    <string name="redaction_visuals_failed">顔とQRコードの検出を完了できませんでした。画像を確認し、顔やQRコードを手動で指定してください。</string>
+    <string name="redaction_recognition_failed">自動検出を完了できませんでした。画像を確認し、隠したい箇所を手動で指定してください。</string>
+    <string name="redaction_pixel_limit">1600万画素以下で、長辺が8192ピクセル以下の画像を選択してください。</string>
+    <string name="redaction_input_size_limit">96 MiB以下の画像ファイルを選択してください。</string>
+    <string name="redaction_memory_limit">この画像を黒塗りするためのメモリが不足しています。小さい画像をお試しください。</string>
+    <string name="redaction_animated">静止画を選択してください。アニメーション画像は黒塗りできません。</string>
+    <string name="redaction_mask_required">書き出す前に、隠したい範囲を1か所以上指定してください。</string>
+    <string name="redaction_saving">黒塗りしたPNGを保存しています…</string>
+    <plurals name="redaction_choose_hint">
+        <item quantity="other">共有された%1$d枚の画像から黒塗りする画像を1枚選んでください。</item>
+    </plurals>
 </resources>

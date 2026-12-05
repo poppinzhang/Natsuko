@@ -36,6 +36,9 @@ class OpenSourceAuditTest(unittest.TestCase):
         metadata.mkdir(parents=True)
         for filename in ("ExifTool-NOTICE.txt", "Perl-NOTICE.txt"):
             (metadata / filename).write_text(f"Metadata attribution: {filename}")
+        ocr = self.root / "third_party" / "ocr" / "notices"
+        ocr.mkdir(parents=True)
+        (ocr / "OCR-NOTICE.txt").write_text("Offline OCR fixture notice")
         for variant in ("debug", "release"):
             directory = self.root / "app" / "build" / "generated" / "openSource" / variant / "assets"
             self.generated[variant] = directory
@@ -52,6 +55,9 @@ class OpenSourceAuditTest(unittest.TestCase):
                     {"id": "llvm", "licenseFiles": ["LLVM-NOTICE.txt"]},
                     {"id": "exiftool", "licenseFiles": ["ExifTool-NOTICE.txt"]},
                     {"id": "perl", "licenseFiles": ["Perl-NOTICE.txt"]},
+                    *[{"id": name, "licenseFiles": ["OCR-NOTICE.txt"]} for name in (
+                        "tesseract", "leptonica", "ocr-libjpeg", "ocr-libpng", "tessdata-fast", "ocr-ndk"
+                    )],
                     {"id": "kotlin", "licenseFiles": ["open_source/licenses/Kotlin-LICENSE.txt"]},
                 ],
                 "dependencies": ["org.jetbrains.kotlin:kotlin-stdlib:2.2.21"],
@@ -73,6 +79,7 @@ class OpenSourceAuditTest(unittest.TestCase):
         }
         payload.update({file.name: file.read_bytes() for file in (self.root / "third_party" / "ffmpeg" / "notices").iterdir()})
         payload.update({file.name: file.read_bytes() for file in (self.root / "third_party" / "metadata" / "notices").iterdir()})
+        payload.update({file.name: file.read_bytes() for file in (self.root / "third_party" / "ocr" / "notices").iterdir()})
         with zipfile.ZipFile(path, "w") as archive:
             for name, data in payload.items():
                 if name == omit:

@@ -11,6 +11,7 @@ object FeatureOrder {
         Feature.COPY_LOCATION,
         Feature.DOWNLOAD_TWITTER_IMAGES,
         Feature.IMAGE_SPLIT,
+        Feature.SENSITIVE_REDACTION,
         Feature.PDF_TO_IMAGES,
         Feature.VIDEO_TO_GIF,
     ) + Feature.entries).distinct()

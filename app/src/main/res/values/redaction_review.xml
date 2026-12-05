@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="redaction_review_notice">Automatic detection can miss information. Check the whole image before saving.</string>
+    <plurals name="redaction_review_area_count">
+        <item quantity="one">%1$d area blacked out</item>
+        <item quantity="other">%1$d areas blacked out</item>
+    </plurals>
+    <string name="redaction_review_area_required">Mark at least one area to save</string>
+    <string name="redaction_review_area_position">Area %1$d of %2$d</string>
+    <string name="redaction_review_hint">Drag over the image to black out an area. Tap an area to select it. Pinch to zoom and move with two fingers.</string>
+    <string name="redaction_review_undo_remove">Undo removal</string>
+    <string name="redaction_review_save">Save redacted image</string>
+    <string name="redaction_review_image_description">Image to review, %1$d × %2$d px</string>
+    <string name="redaction_review_select">Select</string>
+    <string name="redaction_review_reset_zoom">Reset zoom</string>
+</resources>

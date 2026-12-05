@@ -1,0 +1,32 @@
+{
+  "engine": {
+    "coordinate": "cz.adaptech.tesseract4android:tesseract4android:4.9.0",
+    "variant": "standardRelease",
+    "sourceCommit": "15c534717b1cb58261b58d4e4c1200c7f81f668c",
+    "sourceArchiveUrl": "https://codeload.github.com/adaptech-cz/Tesseract4Android/tar.gz/15c534717b1cb58261b58d4e4c1200c7f81f668c",
+    "mavenBaseUrl": "https://jitpack.io/",
+    "nativeComponents": {
+      "tesseract": "5.5.1",
+      "leptonica": "1.85.0",
+      "ocr-libjpeg": "9f",
+      "ocr-libpng": "1.6.48"
+    }
+  },
+  "models": {
+    "repository": "https://github.com/tesseract-ocr/tessdata_fast",
+    "tag": "4.1.0",
+    "commit": "65727574dfcd264acbb0c3e07860e4e9e9b22185",
+    "files": [
+      "eng.traineddata",
+      "chi_sim.traineddata"
+    ]
+  },
+  "ndk": {
+    "version": "27.2.12479018",
+    "noticeArchiveUrl": "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip",
+    "noticeMembers": [
+      "android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/NOTICE",
+      "android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64/sysroot/NOTICE"
+    ]
+  }
+}

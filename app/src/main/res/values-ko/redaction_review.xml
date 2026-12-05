@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="redaction_review_notice">자동 감지는 정보를 놓칠 수 있습니다. 저장하기 전에 이미지 전체를 확인하세요.</string>
+    <plurals name="redaction_review_area_count">
+        <item quantity="other">가린 영역 %1$d개</item>
+    </plurals>
+    <string name="redaction_review_area_required">저장하려면 영역을 하나 이상 표시하세요</string>
+    <string name="redaction_review_area_position">영역 %1$d/%2$d</string>
+    <string name="redaction_review_hint">이미지 위를 드래그하면 영역을 가릴 수 있습니다. 영역을 탭하여 선택하고, 두 손가락으로 확대하거나 이동하세요.</string>
+    <string name="redaction_review_undo_remove">제거 취소</string>
+    <string name="redaction_review_save">가린 이미지 저장</string>
+    <string name="redaction_review_image_description">검토할 이미지, %1$d × %2$d px</string>
+    <string name="redaction_review_select">선택</string>
+    <string name="redaction_review_reset_zoom">확대/축소 초기화</string>
+</resources>

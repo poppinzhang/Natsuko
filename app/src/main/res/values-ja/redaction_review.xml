@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="redaction_review_notice">自動検出では見落としが生じることがあります。保存する前に画像全体を確認してください。</string>
+    <plurals name="redaction_review_area_count">
+        <item quantity="other">%1$dか所を黒塗り</item>
+    </plurals>
+    <string name="redaction_review_area_required">保存するには1か所以上指定してください</string>
+    <string name="redaction_review_area_position">範囲 %1$d/%2$d</string>
+    <string name="redaction_review_hint">画像上をドラッグすると範囲を黒塗りできます。範囲をタップして選択し、2本指で拡大や移動ができます。</string>
+    <string name="redaction_review_undo_remove">取り除いた範囲を戻す</string>
+    <string name="redaction_review_save">黒塗りした画像を保存</string>
+    <string name="redaction_review_image_description">確認する画像、%1$d × %2$d px</string>
+    <string name="redaction_review_select">選択</string>
+    <string name="redaction_review_reset_zoom">ズームをリセット</string>
+</resources>

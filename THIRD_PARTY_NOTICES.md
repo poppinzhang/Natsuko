@@ -13,6 +13,11 @@ Natsuko 原创代码采用 [Apache License 2.0](LICENSE)。第三方组件保留
 | JetBrains Java annotations | 23.0.0 | Apache-2.0 | [源码](https://github.com/JetBrains/java-annotations/tree/23.0.0)、[许可与版权](third_party/licenses/JetBrains-Annotations-LICENSE.txt) |
 | JSpecify | 1.0.0 | Apache-2.0 | [源码](https://github.com/jspecify/jspecify/tree/v1.0.0)、[许可](third_party/licenses/JSpecify-LICENSE.txt) |
 | Guava ListenableFuture | 1.0 | Apache-2.0 | [源码](https://github.com/google/guava)、[版权](third_party/licenses/Guava-NOTICE.txt)、[许可全文](LICENSE) |
+| ZXing Core | 3.5.4 | Apache-2.0 | [源码](https://github.com/zxing/zxing/tree/zxing-3.5.4/core)、[许可](third_party/licenses/ZXing-LICENSE.txt)、[版权](third_party/licenses/ZXing-NOTICE.txt) |
+| Tesseract4Android / Tesseract OCR | 4.9.0 standard / 5.5.1 | Apache-2.0 | [源码、构建与依赖](third_party/ocr/README.md)、[封装层版权](third_party/ocr/notices/Tesseract4Android-NOTICE.txt)、[引擎作者](third_party/ocr/notices/Tesseract-AUTHORS.txt) |
+| Leptonica / IJG libjpeg / libpng | 1.85.0 / 9f / 1.6.48 | BSD-2-Clause / IJG / libpng-2.0 | [Leptonica](third_party/ocr/notices/Leptonica-LICENSE.txt)、[IJG](third_party/ocr/notices/IJG-README.txt)、[libpng](third_party/ocr/notices/libpng-LICENSE.txt) |
+| tessdata_fast | 4.1.0，eng / chi_sim | Apache-2.0 | [模型来源及校验](third_party/ocr/provenance.json)、[许可](third_party/ocr/notices/tessdata_fast-LICENSE.txt) |
+| Android NDK（OCR） | r27c / Clang 18.0.3 | Apache-2.0 WITH LLVM-exception 及各组件原始许可 | [工具链声明](third_party/ocr/notices/OCR-LLVM-NOTICE.txt)、[NDK 声明](third_party/ocr/notices/OCR-NDK-SYSROOT-NOTICE.txt) |
 | FFmpeg / FFprobe | 9.0.1 | LGPL-2.1-or-later，含单独许可的部分 | [上游](https://ffmpeg.org/)、[许可](third_party/ffmpeg/notices/FFmpeg-LGPL-2.1.txt)、[版权](third_party/ffmpeg/notices/FFmpeg-NOTICE.txt)、[第三方声明](third_party/ffmpeg/notices/FFmpeg-THIRD-PARTY.txt) |
 | dav1d | 1.5.4 | BSD-2-Clause，含逐文件版权 | [上游](https://code.videolan.org/videolan/dav1d)、[许可](third_party/ffmpeg/notices/dav1d-BSD-2-Clause.txt)、[第三方声明](third_party/ffmpeg/notices/dav1d-THIRD-PARTY.txt) |
 | LLVM compiler runtime / Android NDK components | r28c / Clang 19.0.1 | Apache-2.0 WITH LLVM-exception 及各组件原始许可 | [LLVM 声明](third_party/ffmpeg/notices/LLVM-NOTICE.txt)、[NDK 声明](third_party/ffmpeg/notices/Android-NDK-SYSROOT-NOTICE.txt) |

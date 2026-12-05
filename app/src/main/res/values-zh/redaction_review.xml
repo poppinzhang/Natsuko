@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="redaction_review_notice">自动识别可能有遗漏，保存前请检查整张图片。</string>
+    <plurals name="redaction_review_area_count">
+        <item quantity="other">已遮盖 %1$d 处区域</item>
+    </plurals>
+    <string name="redaction_review_area_required">至少标记一处区域才能保存</string>
+    <string name="redaction_review_area_position">区域 %1$d/%2$d</string>
+    <string name="redaction_review_hint">在图片上拖动可遮盖区域，点按区域可选中，双指可缩放和移动。</string>
+    <string name="redaction_review_undo_remove">撤销移除</string>
+    <string name="redaction_review_save">保存打码图片</string>
+    <string name="redaction_review_image_description">待检查的图片（%1$d × %2$d px）</string>
+    <string name="redaction_review_select">选中</string>
+    <string name="redaction_review_reset_zoom">重置缩放</string>
+</resources>

@@ -27,8 +27,9 @@
 | 下载推特图片 | `Pictures/Natsuko/DownloadTwitterImages/<时间戳>/` | `Download/Natsuko/DownloadTwitterImages/` |
 | 图片调整 | `Pictures/Natsuko/ImageAdjustment/<时间戳>/` | `Download/Natsuko/ImageAdjustment/` |
 | 图片分割 | `Pictures/Natsuko/ImageSplit/<时间戳>/` | `Download/Natsuko/ImageSplit/` |
+| 敏感信息打码 | `Pictures/Natsuko/SensitiveRedaction/<时间戳>/` | `Download/Natsuko/SensitiveRedaction/` |
 
-图片调整每次保存都在新的应用专属批次目录中生成 `<原文件名>_adjusted.<扩展名>`；用户目录遇到同名文件时由系统分配唯一名称，不覆盖原图或先前成品。导出前的试编码只存放在应用缓存中，不出现在上述目录或结果列表中。
+图片调整每次保存都在新的应用专属批次目录中生成 `<原文件名>_adjusted.<扩展名>`；敏感信息打码每次导出生成不含原文件名的中性随机名称 `redacted-<UUID>.png` 并剥离原图元数据，避免私密源文件名外泄；用户目录遇到同名文件时由系统分配唯一名称，不覆盖原图或先前成品。导出前的试编码只存放在应用缓存中，不出现在上述目录或结果列表中。
 
 推特视频与图片下载完成后，均沿用自动保存、结果页补存和逐文件重试规则。点击“视频转 GIF”时直接读取保留的应用专属视频，生成的新 GIF 独立写入 `VideoToGif` 功能目录；点击“转图片拼接”时直接读取保留的应用专属图片列表，生成的 `merged.png` 独立写入 `ImageMerge` 功能目录并沿用当时的保存设置。默认情况下源视频、源图片及其用户目录副本继续保留；若用户在串联后的配置页勾选“转换完成后删除原视频”或“拼接完成后删除原图片”，则在对应处理成功后同时删除相应原下载文件的应用专属副本与已保存的用户目录副本（权限失效等原因导致个别副本未能删除时，在结果页按文件提示，不影响已生成的 GIF 或拼接图片）。
 

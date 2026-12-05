@@ -10,4 +10,23 @@
     <string name="share_download_twitter_images">下载推特图片 · Natsuko</string>
     <string name="share_image_adjustment">图片调整 · Natsuko</string>
     <string name="share_image_split">图片分割 · Natsuko</string>
+    <string name="feature_sensitive_redaction">敏感信息打码</string>
+    <string name="share_sensitive_redaction">敏感信息打码 · Natsuko</string>
+    <string name="feature_sensitive_redaction_description">在设备上识别敏感信息，检查后用黑块遮盖所选区域</string>
+    <string name="redaction_choose_title">选择要打码的图片</string>
+    <string name="redaction_loading">正在打开图片…</string>
+    <string name="redaction_recognizing">正在设备上识别敏感信息…</string>
+    <string name="redaction_no_detections">未自动识别出需要打码的区域。</string>
+    <string name="redaction_text_failed">文字识别未能完成。请检查图片，手动标记敏感文字。</string>
+    <string name="redaction_visuals_failed">人脸和二维码识别未能完成。请检查图片，手动标记人脸和二维码。</string>
+    <string name="redaction_recognition_failed">自动识别未能完成。请检查图片，手动标记要遮盖的区域。</string>
+    <string name="redaction_pixel_limit">请选择总像素不超过 1600 万且最长边不超过 8192 像素的图片。</string>
+    <string name="redaction_input_size_limit">请选择不超过 96 MiB 的图片文件。</string>
+    <string name="redaction_memory_limit">内存不足，无法为这张图片打码。请尝试较小的图片。</string>
+    <string name="redaction_animated">请选择静态图片，暂不支持为动图打码。</string>
+    <string name="redaction_mask_required">请至少标记一个要遮盖的区域后再导出。</string>
+    <string name="redaction_saving">正在保存打码后的 PNG…</string>
+    <plurals name="redaction_choose_hint">
+        <item quantity="other">从分享的 %1$d 张图片中选择一张进行打码。</item>
+    </plurals>
 </resources>

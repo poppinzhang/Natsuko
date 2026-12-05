@@ -1,0 +1,1 @@
+The instrumentation fixture is a 162 × 184 pixel crop of NASA's public-domain portrait of astronaut Eileen Collins. It starts at (145, 20) in scikit-image's 512 × 512 copy and is encoded as JPEG. [NASA photograph](https://flic.kr/p/r9qvLn) · [Source image at v0.24.0](https://github.com/scikit-image/scikit-image/blob/v0.24.0/skimage/data/astronaut.png).

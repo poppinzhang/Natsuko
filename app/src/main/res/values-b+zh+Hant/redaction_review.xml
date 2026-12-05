@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="redaction_review_notice">自動辨識可能有遺漏，儲存前請檢查整張圖片。</string>
+    <plurals name="redaction_review_area_count">
+        <item quantity="other">已遮蔽 %1$d 處區域</item>
+    </plurals>
+    <string name="redaction_review_area_required">至少標記一處區域才能儲存</string>
+    <string name="redaction_review_area_position">區域 %1$d/%2$d</string>
+    <string name="redaction_review_hint">在圖片上拖曳可遮蔽區域，點一下區域可選取，雙指可縮放和移動。</string>
+    <string name="redaction_review_undo_remove">復原移除</string>
+    <string name="redaction_review_save">儲存遮蔽後的圖片</string>
+    <string name="redaction_review_image_description">待檢查的圖片（%1$d × %2$d px）</string>
+    <string name="redaction_review_select">選取</string>
+    <string name="redaction_review_reset_zoom">重置縮放</string>
+</resources>

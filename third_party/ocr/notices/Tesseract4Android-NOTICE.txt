@@ -1,0 +1,11 @@
+Tesseract4Android standard 4.9.0
+Copyright (C) 2019 Adaptech s.r.o., Robert Pösel
+Java/JNI wrapper portions originate from tess-two and Tesseract Tools for Android.
+Copyright (C) 2010–2012 Google Inc.
+Copyright (C) 2011, 2014, 2015 Robert Theis
+Distributed under Apache License 2.0. See Tesseract4Android-LICENSE.txt.
+
+The binary includes Tesseract 5.5.1, Leptonica 1.85.0, IJG libjpeg 9f,
+libpng 1.6.48 and Android NDK r27c runtime code. See the individual
+component entries and notices in the bundled open-source catalog.
+This software is based in part on the work of the Independent JPEG Group.
