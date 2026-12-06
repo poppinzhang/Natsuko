@@ -31,15 +31,15 @@
 
 百度 LAC Lite 2.0.0 的原精度权重和三份词典打入基础模块的 `assets/lac/`，两种 ABI 共用。Gradle 构建前校验四份资产。发行打包从原始 `model.nb` 重建并逐字节比对权重，再核对三个产物中的模型和词典。对应源码包保留原始权重、词典、重建脚本与上游声明。详见 [LAC Lite 模型重建](../third_party/lac/README.md)。
 
-打包会核验三个产物中的许可证和原生组件，并归档 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `natsuko-third-party-sources-<版本>.tar.gz`。该源码包包含 FFmpeg/dav1d 原始源码、构建参数、校验和、构建脚本及第三方声明。下载渠道应同时提供安装包和对应源码包；GitHub Release 会将两者一同发布。三份法律文件已内置于安装包并收录在源码包根目录，不作为单独的 Release 附件上传。缺失法律文件、源码或产物内声明会阻止归档。`natsuko.png` 的角色图像授权仍需维护者核实。
+打包会核验三个产物中的许可证、原生组件及离线模型资产，并归档 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `natsuko-third-party-sources-<版本>.tar.gz`。该源码包包含 FFmpeg/dav1d、ExifTool/Perl、离线 OCR（Tesseract4Android 及语言模型）与百度 LAC Lite 的原始源码、权重与词典、构建参数、校验和、重建与核验脚本及第三方声明。下载渠道应同时提供安装包和对应源码包；GitHub Release 会将两者一同发布。三份法律文件已内置于安装包并收录在源码包根目录，不作为单独的 Release 附件上传。缺失法律文件、源码或产物内声明会阻止归档。`natsuko.png` 的角色图像授权仍需维护者核实。
 
 ## 版本与更新日志
 
 根目录 `version.properties` 是构建、归档目录和 CI 的共同版本来源：
 
 ```properties
-VERSION_NAME=1.5.0
-VERSION_CODE=14
+VERSION_NAME=1.5.1
+VERSION_CODE=15
 ```
 
 `VERSION_NAME` 使用 `主版本.次版本.修订号`；`VERSION_CODE` 每次正式发布递增。1.0.0 的内部版本号为 3，因为旧试打包已经使用 1 和 2。Gradle 不再回退到硬编码版本。旧 `NATSUKO_VERSION_NAME` / `NATSUKO_VERSION_CODE` 环境变量如存在，必须与文件一致，不能覆盖文件中的版本。
@@ -110,10 +110,10 @@ NATSUKO_KEY_PASSWORD=replace-with-your-key-password
 确认签名 APK 的包名为 `com.poppinzhang.natsuko`、版本与 `version.properties` 一致、最低 Android 版本为 API 36，并使用 SDK Build Tools 验证签名和对齐。例如在项目根目录运行（工具路径按本机 SDK 调整）：
 
 ```bash
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/1.5.0/Natsuko-1.5.0.apk
-"$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 dist/1.5.0/Natsuko-1.5.0.apk
-"$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/1.5.0/Natsuko-1.5.0.apk
-(cd dist/1.5.0 && shasum -a 256 -c SHA256SUMS)
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/1.5.1/Natsuko-1.5.1.apk
+"$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 dist/1.5.1/Natsuko-1.5.1.apk
+"$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/1.5.1/Natsuko-1.5.1.apk
+(cd dist/1.5.1 && shasum -a 256 -c SHA256SUMS)
 ```
 
 具备设备/模拟器时运行仪器测试，并安装正式 APK 验证能启动、显示正确版本和功能入口。视频改动还应在安装包中检查两种 ABI 的 FFmpeg/FFprobe 已实际打包，并在断网状态下验证视频元数据读取、GIF 转换、损坏输入与取消清理。构建通过不等于全部设备、文件格式均已验证；视频兼容性取决于内置 FFmpeg 构建支持的容器、编解码器及输入文件本身。
@@ -133,7 +133,7 @@ GitHub Release 只发布以下三个附件，由发布任务按文件名逐一�
 | 附件 | 用途 |
 | :-- | :-- |
 | `Natsuko-<版本>.apk` | 已签名的正式安装包。 |
-| `natsuko-third-party-sources-<版本>.tar.gz` | 内置 FFmpeg、dav1d、ExifTool 与 Perl 的对应源码和重建资料，包内含 `LICENSE`、`NOTICE` 与 `THIRD_PARTY_NOTICES.md`。LGPL 要求它与安装包在同一下载位置提供。 |
+| `natsuko-third-party-sources-<版本>.tar.gz` | 内置 FFmpeg、dav1d、ExifTool、Perl、离线 OCR（Tesseract4Android）与百度 LAC Lite 的对应源码、模型与重建资料，包内含 `LICENSE`、`NOTICE` 与 `THIRD_PARTY_NOTICES.md`。LGPL 要求它与安装包在同一下载位置提供。 |
 | `SHA256SUMS` | 发布任务为以上两个文件生成的校验和；归档目录内的同名文件覆盖全部归档文件，两者内容不同。 |
 
 应用内更新（自 1.3.2 起提供）按 `Natsuko-<版本>.apk` 这一文件名在最新 Release 中查找安装包，并要求 tag 为 `v<版本>`、签名密钥与已发布版本相同、`VERSION_CODE` 递增。已安装的旧版本无法随发布流程一起修改：调整附件命名时，至少保证每个 Release 只有一个 `.apk` 附件，详见 [应用更新](app_update.md#发布要求)。
