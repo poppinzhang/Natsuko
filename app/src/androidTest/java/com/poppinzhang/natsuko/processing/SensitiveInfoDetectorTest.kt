@@ -52,7 +52,7 @@ class SensitiveInfoDetectorTest {
             val labeledPhone = draw("090****0364", 688, 920, muted)
             val email = draw("sky*******042@sample.org", 420, 1140, muted)
             val phone = draw("137******08", 688, 1350, muted)
-            val boxes = SensitiveInfoDetector(InstrumentationRegistry.getInstrumentation().targetContext).detect(bitmap)
+            val boxes = SensitiveInfoDetector(InstrumentationRegistry.getInstrumentation().targetContext).detect(bitmap).regions
             for (value in listOf(email, phone, labeledPhone)) {
                 assertTrue("Missing complete value at $value, regions=$boxes", boxes.count { it.contains(value) } == 1)
             }
@@ -84,7 +84,7 @@ class SensitiveInfoDetectorTest {
                         it.offset((x + paint.measureText(label)).toInt(), baseline)
                     }
                 }
-            val boxes = SensitiveInfoDetector(InstrumentationRegistry.getInstrumentation().targetContext).detect(bitmap)
+            val boxes = SensitiveInfoDetector(InstrumentationRegistry.getInstrumentation().targetContext).detect(bitmap).regions
             expected.forEach { value ->
                 assertTrue("Missing labeled OCR region at $value, regions=$boxes", boxes.any { it.contains(value) })
             }
@@ -119,7 +119,7 @@ class SensitiveInfoDetectorTest {
             val email = draw("test@example.org", 190, 1730)
             val card = draw("4111 1111 1111 1111", 950, 2070)
             val detector = SensitiveInfoDetector(InstrumentationRegistry.getInstrumentation().targetContext)
-            val regions = detector.detect(bitmap)
+            val regions = detector.detect(bitmap).regions
             for (expected in listOf(phone, citizenId, email, card)) {
                 assertTrue("No OCR region covers synthetic text at $expected, regions=$regions", regions.any { it.contains(expected) })
             }

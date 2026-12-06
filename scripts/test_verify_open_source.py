@@ -39,6 +39,9 @@ class OpenSourceAuditTest(unittest.TestCase):
         ocr = self.root / "third_party" / "ocr" / "notices"
         ocr.mkdir(parents=True)
         (ocr / "OCR-NOTICE.txt").write_text("Offline OCR fixture notice")
+        lac = self.root / "third_party" / "lac" / "notices"
+        lac.mkdir(parents=True)
+        (lac / "LAC-LICENSE.txt").write_text("LAC license fixture")
         for variant in ("debug", "release"):
             directory = self.root / "app" / "build" / "generated" / "openSource" / variant / "assets"
             self.generated[variant] = directory
@@ -55,6 +58,7 @@ class OpenSourceAuditTest(unittest.TestCase):
                     {"id": "llvm", "licenseFiles": ["LLVM-NOTICE.txt"]},
                     {"id": "exiftool", "licenseFiles": ["ExifTool-NOTICE.txt"]},
                     {"id": "perl", "licenseFiles": ["Perl-NOTICE.txt"]},
+                    {"id": "baidu-lac-lite", "licenseFiles": ["LAC-LICENSE.txt"]},
                     *[{"id": name, "licenseFiles": ["OCR-NOTICE.txt"]} for name in (
                         "tesseract", "leptonica", "ocr-libjpeg", "ocr-libpng", "tessdata-fast", "ocr-ndk"
                     )],
@@ -77,9 +81,9 @@ class OpenSourceAuditTest(unittest.TestCase):
             file.relative_to(self.generated[variant]).as_posix(): file.read_bytes()
             for file in self.generated[variant].rglob("*") if file.is_file()
         }
-        payload.update({file.name: file.read_bytes() for file in (self.root / "third_party" / "ffmpeg" / "notices").iterdir()})
-        payload.update({file.name: file.read_bytes() for file in (self.root / "third_party" / "metadata" / "notices").iterdir()})
-        payload.update({file.name: file.read_bytes() for file in (self.root / "third_party" / "ocr" / "notices").iterdir()})
+        for component in ("ffmpeg", "metadata", "ocr", "lac"):
+            notices = self.root / "third_party" / component / "notices"
+            payload.update({file.name: file.read_bytes() for file in notices.iterdir()})
         with zipfile.ZipFile(path, "w") as archive:
             for name, data in payload.items():
                 if name == omit:

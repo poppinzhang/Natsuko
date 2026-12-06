@@ -134,10 +134,8 @@ val verifyEmbeddedMetadata = tasks.register("verifyEmbeddedMetadata") {
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyEmbeddedMetadata) }
 
-val verifyEmbeddedOcr = tasks.register("verifyEmbeddedOcr") {
-    val vendor = rootProject.file("third_party/ocr")
-    val module = "maven/cz/adaptech/tesseract4android/tesseract4android/4.9.0/tesseract4android-4.9.0"
-    val payload = listOf("$module.aar", "$module.pom", "assets/ocr/eng.traineddata", "assets/ocr/chi_sim.traineddata")
+fun registerPayloadVerification(taskName: String, component: String, payload: List<String>) = tasks.register(taskName) {
+    val vendor = rootProject.file("third_party/$component")
     val checksums = vendor.resolve("SHA256SUMS")
     inputs.files(payload.map(vendor::resolve), checksums)
     doLast {
@@ -146,12 +144,21 @@ val verifyEmbeddedOcr = tasks.register("verifyEmbeddedOcr") {
             val digest = MessageDigest.getInstance("SHA-256")
             DigestInputStream(vendor.resolve(path).inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
             check(digest.digest().joinToString("") { "%02x".format(it) } == hashes[path]) {
-                "Bundled OCR checksum mismatch: $path"
+                "Bundled $component checksum mismatch: $path"
             }
         }
     }
 }
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyEmbeddedOcr) }
+val ocrModule = "maven/cz/adaptech/tesseract4android/tesseract4android/4.9.0/tesseract4android-4.9.0"
+val verifyEmbeddedOcr = registerPayloadVerification(
+    "verifyEmbeddedOcr", "ocr",
+    listOf("$ocrModule.aar", "$ocrModule.pom", "assets/ocr/eng.traineddata", "assets/ocr/chi_sim.traineddata"),
+)
+val verifyEmbeddedLac = registerPayloadVerification(
+    "verifyEmbeddedLac", "lac",
+    listOf("assets/lac/lac-lite.f32.bin", "assets/lac/word.dic", "assets/lac/q2b.dic", "assets/lac/tag.dic"),
+)
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyEmbeddedOcr, verifyEmbeddedLac) }
 
 android {
     namespace = "com.poppinzhang.natsuko"
@@ -231,6 +238,8 @@ android {
 
     sourceSets["main"].assets.srcDir(rootProject.file("third_party/ocr/assets"))
     sourceSets["main"].assets.srcDir(rootProject.file("third_party/ocr/notices"))
+    sourceSets["main"].assets.srcDir(rootProject.file("third_party/lac/assets"))
+    sourceSets["main"].assets.srcDir(rootProject.file("third_party/lac/notices"))
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -243,11 +252,12 @@ kotlin {
     }
 }
 
-// Source-catalog tests must rerun even when only a translation value changes.
+// These JVM tests read the translation catalog and LAC model directly from disk.
 tasks.withType<Test>().configureEach {
     inputs.files(fileTree("src/main/res") {
         include("values*/**/*.xml", "xml/locale_config.xml")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file("third_party/lac/assets/lac")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

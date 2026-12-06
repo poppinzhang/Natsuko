@@ -16,9 +16,9 @@
     <string name="redaction_loading">Opening image…</string>
     <string name="redaction_recognizing">Looking for sensitive information on this device…</string>
     <string name="redaction_no_detections">No areas were suggested automatically.</string>
-    <string name="redaction_text_failed">Text detection could not finish. Check the image for sensitive text and mark it manually.</string>
+    <string name="redaction_text_failed">Some text checks could not finish. Review names and other sensitive text, and mark any missed areas.</string>
     <string name="redaction_visuals_failed">Some visual checks could not finish. Review faces, QR codes, chat avatars and nicknames, and mark any missed areas.</string>
-    <string name="redaction_recognition_failed">Automatic detection could not finish. Check the image and mark the areas to hide manually.</string>
+    <string name="redaction_recognition_failed">Automatic detection could not finish. Review the image and mark any sensitive areas not yet hidden.</string>
     <string name="redaction_pixel_limit">Choose an image with at most 16 megapixels and no side longer than 8192 px.</string>
     <string name="redaction_input_size_limit">Choose an image file of 96 MiB or less.</string>
     <string name="redaction_memory_limit">There is not enough memory to redact this image. Try a smaller image.</string>
