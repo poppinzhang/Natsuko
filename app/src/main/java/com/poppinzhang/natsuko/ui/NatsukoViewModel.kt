@@ -93,6 +93,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -100,7 +101,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, CROP_ANIMATION, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, REDACTION_CHOOSE, REDACTION_REVIEW }
+enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, CROP_ANIMATION, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, SPLIT_ANIMATION, REDACTION_CHOOSE, REDACTION_REVIEW }
 
 enum class TwitterLoginStep { CONSENT, SIGN_IN }
 
@@ -139,6 +140,7 @@ data class NatsukoUiState(
     val adjustmentChoices: List<InputItem> = emptyList(),
     val redaction: RedactionState? = null,
     val split: ImageSplitState? = null,
+    val splitAnimation: SplitAnimationState? = null,
     /** Several shared images: image split slices only the one the user chooses. */
     val splitChoices: List<InputItem> = emptyList(),
 )
@@ -213,6 +215,10 @@ class NatsukoViewModel @JvmOverloads constructor(
     private var adjustmentLoadJob: Job? = null
     private var estimateJob: Job? = null
     private var splitLoadJob: Job? = null
+    // Run ids key the animation's saved playheads, so they must not repeat after process death.
+    private var splitExportGeneration = System.nanoTime()
+    // A stopped activity draws no frames and can never report the split snap as finished.
+    private val uiStarted = MutableStateFlow(true)
     private var splitLoadGeneration = 0
     private sealed interface PendingImport {
         data class Files(val feature: Feature, val uris: List<Uri>, val fromShare: Boolean) : PendingImport
@@ -873,7 +879,8 @@ class NatsukoViewModel @JvmOverloads constructor(
             }
         } else if (feature == Feature.IMAGE_SPLIT) {
             val split = snapshot.split
-            if (split?.source == null || split.plan == null) {
+            if (snapshot.screen != AppScreen.SPLIT_EDIT && snapshot.screen != AppScreen.SPLIT_PREVIEW) return
+            if (split?.canSplit != true || split.plan == null) {
                 mutableState.update { it.copy(errorMessage = text(R.string.split_axis_too_small)) }
                 return
             }
@@ -894,8 +901,11 @@ class NatsukoViewModel @JvmOverloads constructor(
                 }
                 unpublishedOutcome = null
             }
+            val splitAnimation = if (feature == Feature.IMAGE_SPLIT) SplitAnimationState(++splitExportGeneration) else null
             mutableState.update {
                 it.copy(
+                    screen = if (splitAnimation != null) AppScreen.SPLIT_ANIMATION else it.screen,
+                    splitAnimation = splitAnimation,
                     isProcessing = true,
                     progress = ProcessingProgress(0, 1, text(R.string.backend_preparing_processing)),
                     errorMessage = null,
@@ -951,7 +961,7 @@ class NatsukoViewModel @JvmOverloads constructor(
                                 plan = checkNotNull(split.plan),
                                 checkpoint = { workContext.ensureActive() },
                                 onProgress = progress,
-                            )
+                            ).also { unpublishedOutcome = it }
                         }
                         Feature.SENSITIVE_REDACTION -> error("Redaction exports through exportRedaction()")
                         Feature.IMAGE_ADJUSTMENT -> error("Image adjustment exports through saveAdjustment()")
@@ -992,6 +1002,14 @@ class NatsukoViewModel @JvmOverloads constructor(
                 if (animateCrop && mutableState.value.cropBorderPreview != null) {
                     state.first { it.cropAnimationFinished }
                 }
+                if (splitAnimation != null) {
+                    mutableState.update { it.copy(splitAnimation = splitAnimation.copy(phase = SplitAnimationPhase.EXPORTED)) }
+                    // Publish at once when nobody is watching, so a finished export is never
+                    // withheld from the result list or the user directory by a hidden snap.
+                    state.combine(uiStarted) { current, started ->
+                        !started || current.splitAnimation?.phase == SplitAnimationPhase.FINISHED
+                    }.first { it }
+                }
                 val automaticSuccess = feature == Feature.CROP_BLACK_BORDER && !animateCrop && outcome.failures.isEmpty() && outcome.outputs.isNotEmpty()
                 chainedOriginalOutputs = emptyMap()
                 mutableState.update {
@@ -1000,6 +1018,7 @@ class NatsukoViewModel @JvmOverloads constructor(
                         isProcessing = false,
                         cropBorderPreview = null,
                         cropAnimationFinished = false,
+                        splitAnimation = null,
                         outcome = outcome,
                         deletedOriginalsCount = deletedOriginalsCount,
                         originalDeletionFailures = originalDeletionFailures,
@@ -1008,14 +1027,19 @@ class NatsukoViewModel @JvmOverloads constructor(
                 }
                 unpublishedOutcome = null
                 if (mutableState.value.storageSettings.enabled) saveCurrentOutputs()
-            } catch (_: CancellationException) {
-                discardUnpublishedOutcome()
-                mutableState.update { if (animateCrop) freshState() else it.copy(isProcessing = false) }
             } catch (error: Throwable) {
                 discardUnpublishedOutcome()
                 mutableState.update {
-                    val next = if (animateCrop) freshState() else it
-                    next.copy(isProcessing = false, errorMessage = error.userMessage(R.string.backend_processing_failed))
+                    val next = when {
+                        animateCrop -> freshState()
+                        splitAnimation != null -> it.copy(screen = snapshot.screen, splitAnimation = null)
+                        else -> it
+                    }
+                    next.copy(
+                        isProcessing = false,
+                        errorMessage = if (error is CancellationException) next.errorMessage
+                            else error.userMessage(R.string.backend_processing_failed),
+                    )
                 }
             }
         }
@@ -1023,6 +1047,17 @@ class NatsukoViewModel @JvmOverloads constructor(
 
     fun cancelProcessing() {
         processingJob?.cancel()
+    }
+
+    fun setUiStarted(started: Boolean) {
+        uiStarted.value = started
+    }
+
+    fun finishSplitAnimation(runId: Long) = mutableState.update { state ->
+        val animation = state.splitAnimation
+        if (animation?.runId == runId && animation.phase == SplitAnimationPhase.EXPORTED) {
+            state.copy(splitAnimation = animation.copy(phase = SplitAnimationPhase.FINISHED))
+        } else state
     }
 
     fun finishCropAnimation(preview: CropBorderPreview? = mutableState.value.cropBorderPreview) = mutableState.update {
@@ -1153,7 +1188,7 @@ class NatsukoViewModel @JvmOverloads constructor(
     }
 
     fun back() {
-        if (mutableState.value.screen == AppScreen.CROP_ANIMATION) {
+        if (mutableState.value.screen == AppScreen.CROP_ANIMATION || mutableState.value.screen == AppScreen.SPLIT_ANIMATION) {
             cancelProcessing()
             return
         }
@@ -1192,7 +1227,7 @@ class NatsukoViewModel @JvmOverloads constructor(
 
     fun reset() {
         val snapshot = mutableState.value
-        if (snapshot.screen == AppScreen.CROP_ANIMATION) {
+        if (snapshot.screen == AppScreen.CROP_ANIMATION || snapshot.screen == AppScreen.SPLIT_ANIMATION) {
             cancelProcessing()
             return
         }

@@ -16,6 +16,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -81,10 +83,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -230,52 +235,8 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
     BackHandler(enabled = state.screen != AppScreen.HOME || state.isProcessing || state.isSavingToUserStorage) { viewModel.back() }
 
     when (state.screen) {
-        AppScreen.HOME, AppScreen.CROP_ANIMATION, AppScreen.RESULT -> AnimatedContent(
-            targetState = state.screen,
-            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-            transitionSpec = {
-                if (initialState == AppScreen.CROP_ANIMATION || targetState == AppScreen.CROP_ANIMATION) {
-                    (fadeIn(tween(150)) togetherWith fadeOut(tween(150))).using(null)
-                } else {
-                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                }
-            },
-            label = "Crop workflow",
-        ) { screen ->
-            // Keep the departing photo on screen until its fade finishes, even after the
-            // ViewModel releases the preview or starts saving results to user storage.
-            var lastPage by remember { mutableStateOf(state) }
-            val page = if (state.screen == screen) state else lastPage
-            SideEffect { lastPage = page }
-            when (screen) {
-                AppScreen.HOME -> HomeScreen(
-                    state = page,
-                    onFeature = pick,
-                    onSettings = viewModel::openSettings,
-                    onResults = viewModel::openResults,
-                    onAbout = viewModel::openAbout,
-                )
-                AppScreen.CROP_ANIMATION -> CropBorderAnimation(
-                    preview = page.cropBorderPreview,
-                    progress = page.progress,
-                    onFinished = { viewModel.finishCropAnimation(page.cropBorderPreview) },
-                    onCancel = viewModel::cancelProcessing,
-                )
-                AppScreen.RESULT -> ResultScreen(
-                    state = page,
-                    onHome = viewModel::reset,
-                    onStorageEnabledChange = viewModel::setSaveToUserStorage,
-                    onRetrySave = viewModel::retryUserStorageSave,
-                    onSettings = viewModel::openSettings,
-                    onDownloadAgain = { viewModel.openTwitterDownload(page.feature ?: Feature.DOWNLOAD_TWITTER_VIDEO) },
-                    onConvertToGif = viewModel::convertDownloadedVideoToGif,
-                    onMergeImages = viewModel::mergeDownloadedImages,
-                    onContinueEditing = viewModel::continueAdjustmentEditing,
-                    onContinueSplitEditing = viewModel::continueSplitEditing,
-                )
-                else -> Unit
-            }
-        }
+        AppScreen.HOME, AppScreen.CROP_ANIMATION, AppScreen.RESULT, AppScreen.SPLIT_EDIT,
+        AppScreen.SPLIT_PREVIEW, AppScreen.SPLIT_ANIMATION -> ImageWorkflowPages(state, viewModel, pick)
         AppScreen.ABOUT -> AboutScreen(
             selectedProjectId = state.aboutProjectId,
             onProject = viewModel::openOpenSourceProject,
@@ -383,25 +344,6 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
             onBack = viewModel::back,
             onChoose = viewModel::chooseSplitImage,
         )
-        AppScreen.SPLIT_EDIT -> state.split?.let {
-            ImageSplitEditorScreen(
-                split = it,
-                isBusy = state.isProcessing || state.isSavingToUserStorage,
-                onBack = viewModel::back,
-                onRepick = { pick(Feature.IMAGE_SPLIT) },
-                onDirection = viewModel::updateSplitDirection,
-                onParts = viewModel::updateSplitParts,
-                onDividerWidth = viewModel::updateSplitDividerWidth,
-                onMode = viewModel::updateSplitMode,
-                onSelectDivider = viewModel::selectSplitDivider,
-                onMoveDivider = viewModel::moveSplitDivider,
-                onNudgeDivider = viewModel::nudgeSplitDivider,
-                onResetDividers = viewModel::resetSplitDividers,
-                onOpenFullscreen = viewModel::openSplitFullscreen,
-                onOpenPreview = viewModel::openSplitPreview,
-                onProcess = viewModel::process,
-            )
-        }
         AppScreen.SPLIT_FULLSCREEN -> state.split?.let {
             ImageSplitFullscreenScreen(
                 split = it,
@@ -411,17 +353,6 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
                 onMoveDivider = viewModel::moveSplitDivider,
                 onResetDividers = viewModel::resetSplitDividers,
                 onOpenPreview = viewModel::openSplitPreview,
-            )
-        }
-        AppScreen.SPLIT_PREVIEW -> state.split?.let {
-            ImageSplitPreviewScreen(
-                split = it,
-                isBusy = state.isProcessing || state.isSavingToUserStorage,
-                onBack = viewModel::closeSplitPreview,
-                onDividerWidth = viewModel::updateSplitDividerWidth,
-                onSpacing = viewModel::updateSplitPreviewSpacing,
-                onBackground = viewModel::updateSplitPreviewBackground,
-                onProcess = viewModel::process,
             )
         }
     }
@@ -456,10 +387,129 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
         TwitterLoginStep.SIGN_IN -> TwitterLoginDialog(viewModel::completeTwitterLogin, viewModel::cancelProcessing)
         null -> Unit
     }
-    if (state.isProcessing && state.screen != AppScreen.CROP_ANIMATION &&
+    if (state.isProcessing && state.screen != AppScreen.CROP_ANIMATION && state.screen != AppScreen.SPLIT_ANIMATION &&
         state.copyLocation?.conflict == null && state.twitterVideoSelection == null && state.twitterLoginStep == null
     ) {
         ProcessingDialog(state.progress, viewModel::cancelProcessing)
+    }
+}
+
+// Each page supplies its own shared bounds to its image viewport, including the lazy result item.
+// The modifier is rebuilt on every recomposition, so only its readers may be invalidated by it:
+// a static local would recompose the whole page on each divider drag and progress tick.
+internal val LocalSplitStageBounds = compositionLocalOf<Modifier> { Modifier }
+
+@Composable
+private fun ImageWorkflowPages(state: NatsukoUiState, viewModel: NatsukoViewModel, pick: (Feature) -> Unit) {
+    SharedTransitionLayout {
+        AnimatedContent(
+            targetState = state.screen,
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            transitionSpec = {
+                val duration = when {
+                    initialState == AppScreen.SPLIT_ANIMATION || targetState == AppScreen.SPLIT_ANIMATION -> SplitMotion.TRANSITION_MS
+                    initialState == AppScreen.CROP_ANIMATION || targetState == AppScreen.CROP_ANIMATION -> 150
+                    else -> 0
+                }
+                if (duration > 0) (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))).using(null)
+                else (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            },
+            label = "Image workflow",
+        ) { screen ->
+            // Keep the departing photo on screen until its fade finishes, even after the
+            // ViewModel releases the preview or starts saving results to user storage.
+            var lastPage by remember { mutableStateOf(state) }
+            val page = if (state.screen == screen) state else lastPage
+            SideEffect { lastPage = page }
+            val splitStage = page.split?.takeIf { it.preview != null }?.let { split ->
+                val editingBounds = if (screen == AppScreen.RESULT) Modifier else Modifier.sharedBounds(
+                    sharedContentState = rememberSharedContentState(key = split.input.uri),
+                    animatedVisibilityScope = this@AnimatedContent,
+                    boundsTransform = { _, _ -> tween(SplitMotion.TRANSITION_MS) },
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                    enter = fadeIn(tween(SplitMotion.TRANSITION_MS)),
+                    exit = fadeOut(tween(SplitMotion.TRANSITION_MS)),
+                )
+                // The outgoing snap and incoming PNGs depict the same pieces. Draw a single
+                // moving image here so the two copies never ghost over one another.
+                if (screen == AppScreen.SPLIT_ANIMATION || screen == AppScreen.RESULT) editingBounds.sharedElement(
+                    sharedContentState = rememberSharedContentState(key = split.input.uri to AppScreen.RESULT),
+                    animatedVisibilityScope = this@AnimatedContent,
+                    boundsTransform = { _, _ -> tween(SplitMotion.TRANSITION_MS) },
+                ) else editingBounds
+            } ?: Modifier
+            CompositionLocalProvider(LocalSplitStageBounds provides splitStage) {
+                when (screen) {
+                    AppScreen.HOME -> HomeScreen(
+                        state = page,
+                        onFeature = pick,
+                        onSettings = viewModel::openSettings,
+                        onResults = viewModel::openResults,
+                        onAbout = viewModel::openAbout,
+                    )
+                    AppScreen.CROP_ANIMATION -> CropBorderAnimation(
+                        preview = page.cropBorderPreview,
+                        progress = page.progress,
+                        onFinished = { viewModel.finishCropAnimation(page.cropBorderPreview) },
+                        onCancel = viewModel::cancelProcessing,
+                    )
+                    AppScreen.RESULT -> ResultScreen(
+                        state = page,
+                        onHome = viewModel::reset,
+                        onStorageEnabledChange = viewModel::setSaveToUserStorage,
+                        onRetrySave = viewModel::retryUserStorageSave,
+                        onSettings = viewModel::openSettings,
+                        onDownloadAgain = { viewModel.openTwitterDownload(page.feature ?: Feature.DOWNLOAD_TWITTER_VIDEO) },
+                        onConvertToGif = viewModel::convertDownloadedVideoToGif,
+                        onMergeImages = viewModel::mergeDownloadedImages,
+                        onContinueEditing = viewModel::continueAdjustmentEditing,
+                        onContinueSplitEditing = viewModel::continueSplitEditing,
+                    )
+                    AppScreen.SPLIT_EDIT -> page.split?.let {
+                        ImageSplitEditorScreen(
+                            split = it,
+                            isBusy = state.isProcessing || state.isSavingToUserStorage,
+                            onBack = viewModel::back,
+                            onRepick = { pick(Feature.IMAGE_SPLIT) },
+                            onDirection = viewModel::updateSplitDirection,
+                            onParts = viewModel::updateSplitParts,
+                            onDividerWidth = viewModel::updateSplitDividerWidth,
+                            onMode = viewModel::updateSplitMode,
+                            onSelectDivider = viewModel::selectSplitDivider,
+                            onMoveDivider = viewModel::moveSplitDivider,
+                            onNudgeDivider = viewModel::nudgeSplitDivider,
+                            onResetDividers = viewModel::resetSplitDividers,
+                            onOpenFullscreen = viewModel::openSplitFullscreen,
+                            onOpenPreview = viewModel::openSplitPreview,
+                            onProcess = viewModel::process,
+                        )
+                    }
+                    AppScreen.SPLIT_PREVIEW -> page.split?.let {
+                        ImageSplitPreviewScreen(
+                            split = it,
+                            isBusy = state.isProcessing || state.isSavingToUserStorage,
+                            onBack = viewModel::closeSplitPreview,
+                            onDividerWidth = viewModel::updateSplitDividerWidth,
+                            onSpacing = viewModel::updateSplitPreviewSpacing,
+                            onBackground = viewModel::updateSplitPreviewBackground,
+                            onProcess = viewModel::process,
+                        )
+                    }
+                    AppScreen.SPLIT_ANIMATION -> page.splitAnimation?.let { animation ->
+                        key(animation.runId) {
+                            ImageSplitAnimation(
+                                split = checkNotNull(page.split),
+                                animation = animation,
+                                progress = page.progress,
+                                onFinished = viewModel::finishSplitAnimation,
+                                onCancel = viewModel::cancelProcessing,
+                            )
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
     }
 }
 
@@ -1132,6 +1182,9 @@ private fun ResultScreen(
             }
             if (feature == Feature.CROP_BLACK_BORDER && outputs.isNotEmpty()) {
                 item { CropResultGallery(outputs) }
+            }
+            if (feature == Feature.IMAGE_SPLIT && state.split != null && outputs.isNotEmpty()) {
+                item { SplitResultGallery(state.split, outputs) }
             }
             if (feature == Feature.IMAGE_ADJUSTMENT && state.adjustment != null) {
                 item {

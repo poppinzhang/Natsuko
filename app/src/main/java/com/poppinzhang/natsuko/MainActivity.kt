@@ -62,6 +62,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.setUiStarted(true)
+    }
+
+    override fun onStop() {
+        // A rotation restarts at once and resumes the animation from its saved playhead.
+        if (!isChangingConfigurations) viewModel.setUiStarted(false)
+        super.onStop()
+    }
+
     private fun applySplitFullscreenWindow(state: NatsukoUiState) {
         val splitFullscreen = state.screen == AppScreen.SPLIT_FULLSCREEN
         val desiredOrientation = if (splitFullscreen) {

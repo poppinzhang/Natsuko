@@ -11,13 +11,17 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Environment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,15 +40,19 @@ import com.poppinzhang.natsuko.data.OutputStoragePreferences
 import com.poppinzhang.natsuko.data.OutputStorageSettings
 import com.poppinzhang.natsuko.model.Feature
 import com.poppinzhang.natsuko.model.OutputArtifact
+import com.poppinzhang.natsuko.model.ProcessingProgress
 import com.poppinzhang.natsuko.model.SplitDirection
 import com.poppinzhang.natsuko.model.SplitMode
 import com.poppinzhang.natsuko.model.SplitOptions
 import com.poppinzhang.natsuko.model.text
 import com.poppinzhang.natsuko.ui.AppScreen
+import com.poppinzhang.natsuko.ui.ImageSplitAnimation
 import com.poppinzhang.natsuko.ui.ImageSplitState
 import com.poppinzhang.natsuko.ui.NatsukoApp
 import com.poppinzhang.natsuko.ui.NatsukoUiState
 import com.poppinzhang.natsuko.ui.NatsukoViewModel
+import com.poppinzhang.natsuko.ui.SplitAnimationPhase
+import com.poppinzhang.natsuko.ui.SplitAnimationState
 import com.poppinzhang.natsuko.ui.theme.NatsukoTheme
 import java.io.File
 import java.util.UUID
@@ -200,6 +208,7 @@ class ImageSplitWorkflowTest {
             viewModel.updateSplitParts(4)
             viewModel.process()
         }
+        finishExportAnimation(viewModel)
         val done = awaitState(viewModel) { it.screen == AppScreen.RESULT && !it.isProcessing }
         val generated = done.outcome!!.outputs
         outputs += generated
@@ -235,6 +244,7 @@ class ImageSplitWorkflowTest {
             viewModel.updateSplitParts(SplitOptions.MAX_PARTS)
             viewModel.process()
         }
+        finishExportAnimation(viewModel)
         val done = awaitState(viewModel) { it.screen == AppScreen.RESULT && !it.isProcessing }
         val generated = done.outcome!!.outputs
         outputs += generated
@@ -270,6 +280,7 @@ class ImageSplitWorkflowTest {
         assertTrue(viewModel.state.value.split!!.hasCustomDividers)
 
         onMain { viewModel.process() }
+        finishExportAnimation(viewModel)
         val done = awaitState(viewModel) { it.screen == AppScreen.RESULT && !it.isProcessing }
         val generated = done.outcome!!.outputs
         outputs += generated
@@ -331,7 +342,22 @@ class ImageSplitWorkflowTest {
 
             // Export from preview and verify exact slices with 20 px strips excluded.
             // 200 - 2 * 20 = 160 kept -> slices [0, 53), [73, 127), [147, 200).
-            composeRule.onNodeWithTag("split-preview-start").performClick()
+            composeRule.mainClock.autoAdvance = false
+            try {
+                composeRule.onNodeWithTag("split-preview-start").performClick()
+                awaitState(viewModel) { it.splitAnimation?.phase == SplitAnimationPhase.EXPORTED }
+                composeRule.mainClock.advanceTimeBy(250)
+                composeRule.onNodeWithTag("split-animation-canvas").assertIsDisplayed()
+                composeRule.onAllNodes(isDialog()).assertCountEquals(0)
+                assertNull(viewModel.state.value.outcome)
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+            composeRule.waitUntil(15_000) { viewModel.state.value.screen == AppScreen.RESULT }
+            composeRule.onNodeWithTag("split-result-gallery").assertIsDisplayed()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("split-result-piece-2").fetchSemanticsNodes().isNotEmpty()
+            }
             val done = awaitState(viewModel) { it.screen == AppScreen.RESULT && !it.isProcessing }
             val generated = done.outcome!!.outputs
             outputs += generated
@@ -349,6 +375,81 @@ class ImageSplitWorkflowTest {
             }
             sourceBitmap.recycle()
         }
+    }
+
+    @Test
+    fun backDuringUnpublishedExportRestoresPreviewAndCleansUpBeforeRetry() = runBlocking {
+        val file = stripedImage(180, 80)
+        val viewModel = newViewModel()
+        open(viewModel, fixtureUri(file))
+        onMain {
+            viewModel.openSplitPreview()
+            viewModel.process()
+        }
+        val ready = awaitState(viewModel) { it.splitAnimation?.phase == SplitAnimationPhase.EXPORTED }
+        val cancelledRun = checkNotNull(ready.splitAnimation).runId
+        val directory = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Natsuko/ImageSplit")
+        val pieces = directory.walkTopDown().filter { it.name.startsWith(file.nameWithoutExtension) && it.isFile }.toList()
+        assertEquals(2, pieces.size)
+        assertNull(ready.outcome)
+        onMain { viewModel.back() }
+        val cancelled = awaitState(viewModel) { !it.isProcessing }
+        assertEquals(AppScreen.SPLIT_PREVIEW, cancelled.screen)
+        assertEquals(ready.split, cancelled.split)
+        assertTrue(pieces.none { it.exists() })
+        assertFalse(checkNotNull(pieces.first().parentFile).exists())
+
+        onMain { viewModel.process() }
+        awaitState(viewModel) { it.splitAnimation?.phase == SplitAnimationPhase.EXPORTED }
+        onMain { viewModel.finishSplitAnimation(cancelledRun) }
+        assertEquals(SplitAnimationPhase.EXPORTED, viewModel.state.value.splitAnimation?.phase)
+        finishExportAnimation(viewModel)
+        awaitState(viewModel) { it.screen == AppScreen.RESULT }
+        Unit
+    }
+
+    @Test
+    fun completedLinesKeepFlowingUntilTheExporterIsReady() = runBlocking {
+        val split = open(newViewModel(), fixtureUri(stripedImage(120, 180)))
+        val animation = mutableStateOf(SplitAnimationState(1L))
+        var finished: Long? = null
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                NatsukoTheme {
+                    ImageSplitAnimation(
+                        split, animation.value, ProcessingProgress(1, 2, text(R.string.backend_split_generating, 2, 2)),
+                        onFinished = { finished = it }, onCancel = {},
+                    )
+                }
+            }
+            val canvas = composeRule.onNodeWithTag("split-animation-canvas")
+            composeRule.mainClock.advanceTimeBy(900)
+            val first = canvas.captureToImage().asAndroidBitmap()
+            composeRule.mainClock.advanceTimeBy(300)
+            val second = canvas.captureToImage().asAndroidBitmap()
+            assertFalse("The fully drawn highlight should still be moving", first.sameAs(second))
+            assertNull(finished)
+            composeRule.runOnIdle { animation.value = animation.value.copy(phase = SplitAnimationPhase.EXPORTED) }
+            composeRule.mainClock.advanceTimeBy(240)
+            composeRule.runOnIdle { assertEquals(1L, finished) }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun unreadableSourceDuringExportReturnsToEditorWithError() = runBlocking {
+        val file = stripedImage(64, 64)
+        val viewModel = newViewModel()
+        open(viewModel, fixtureUri(file))
+        assertTrue(file.delete())
+        onMain { viewModel.process() }
+        val failed = awaitState(viewModel) { !it.isProcessing && it.errorMessage != null }
+        assertEquals(AppScreen.SPLIT_EDIT, failed.screen)
+        assertEquals(context.getString(R.string.backend_split_source_unreadable), failed.errorMessage?.resolve(context))
+        assertNull(failed.splitAnimation)
+        assertNull(failed.outcome)
     }
 
     @Test
@@ -467,6 +568,7 @@ class ImageSplitWorkflowTest {
             viewModel.updateSplitParts(3)
             viewModel.process()
         }
+        finishExportAnimation(viewModel)
         val done = awaitState(viewModel) { state ->
             state.screen == AppScreen.RESULT &&
                 !state.isProcessing &&
@@ -508,6 +610,27 @@ class ImageSplitWorkflowTest {
         if (expectedConfigOrientation != null) {
             assertEquals("Expected config orientation $expectedConfigOrientation", expectedConfigOrientation, actualConfig)
         }
+    }
+
+    @Test
+    fun stoppedUiPublishesFinishedExportWithoutWaitingForTheSnap() = runBlocking {
+        val viewModel = newViewModel()
+        open(viewModel, fixtureUri(stripedImage(180, 80)))
+        onMain {
+            viewModel.setUiStarted(false)
+            viewModel.process()
+        }
+        val result = awaitState(viewModel) { it.screen == AppScreen.RESULT }
+        assertFalse(result.isProcessing)
+        assertNull(result.splitAnimation)
+        assertEquals(2, checkNotNull(result.outcome).outputs.size)
+        Unit
+    }
+
+    // Headless ViewModel tests acknowledge the same per-export callback as the animation composable.
+    private suspend fun finishExportAnimation(viewModel: NatsukoViewModel) {
+        val ready = awaitState(viewModel) { it.splitAnimation?.phase == SplitAnimationPhase.EXPORTED }
+        onMain { viewModel.finishSplitAnimation(checkNotNull(ready.splitAnimation).runId) }
     }
 
     private suspend fun open(viewModel: NatsukoViewModel, uri: Uri): ImageSplitState {

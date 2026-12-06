@@ -244,7 +244,7 @@ private fun SplitEditorBody(
     )
 
     val diagram: @Composable (Modifier) -> Unit = { modifier ->
-        Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Surface(modifier.then(LocalSplitStageBounds.current), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
             SplitDiagramCanvas(
                 preview = preview,
                 source = source,
@@ -974,7 +974,7 @@ internal fun ImageSplitPreviewScreen(
                 spacingPx = split.options.previewSpacingPx,
                 backgroundColor = split.options.previewBackgroundColor,
                 description = previewDescription,
-                modifier = modifier.testTag("split-preview-canvas"),
+                modifier = modifier.then(LocalSplitStageBounds.current).testTag("split-preview-canvas"),
             )
         }
         val controls: @Composable (Modifier) -> Unit = { modifier ->

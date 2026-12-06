@@ -27,7 +27,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.poppinzhang.natsuko.model.OutputArtifact
 import com.poppinzhang.natsuko.model.ThemeMode
 import com.poppinzhang.natsuko.ui.CropResultGallery
-import com.poppinzhang.natsuko.ui.decodeCropOutputBitmap
+import com.poppinzhang.natsuko.ui.decodeOutputThumbnail
 import com.poppinzhang.natsuko.ui.theme.NatsukoTheme
 import java.io.File
 import java.io.FileOutputStream
@@ -120,7 +120,7 @@ class CropResultGalleryTest {
     @Test
     fun hundredOutputsDisplayTogetherInCompactMosaicWithSampledDecoding() {
         val largeFile = createSolidImage("large.png", 1600, 1200, 0xFF4A78B8.toInt())
-        val sampled = decodeCropOutputBitmap(largeFile, maxWidthPx = 128, maxHeightPx = 128, lowRam = true)
+        val sampled = decodeOutputThumbnail(largeFile, maxWidthPx = 128, maxHeightPx = 128, lowRam = true)
         assertNotNull(sampled)
         try {
             assertTrue(sampled!!.width <= 128 && sampled.height <= 128)
@@ -171,8 +171,8 @@ class CropResultGalleryTest {
         val valid = createSolidImage("valid.png", 100, 80, 0xFF33AA55.toInt())
         val corrupt = File(fixtureDir, "corrupt.png").apply { writeText("broken") }
         val missing = File(fixtureDir, "missing.png")
-        assertNull(decodeCropOutputBitmap(corrupt, 128, 128, lowRam = true))
-        assertNull(decodeCropOutputBitmap(missing, 128, 128, lowRam = true))
+        assertNull(decodeOutputThumbnail(corrupt, 128, 128, lowRam = true))
+        assertNull(decodeOutputThumbnail(missing, 128, 128, lowRam = true))
 
         composeRule.setContent {
             NatsukoTheme {

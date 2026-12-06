@@ -21,10 +21,10 @@ class CropResultGalleryLayoutTest {
 
     @Test
     fun decodeTargetSizeBoundsLargeImagesAndPreservesSmallOnes() {
-        assertEquals(12 to 8, cropDecodeTargetSize(12, 8, maxWidthPx = 512, maxHeightPx = 512))
-        assertEquals(512 to 256, cropDecodeTargetSize(4000, 2000, maxWidthPx = 512, maxHeightPx = 512))
-        assertEquals(256 to 512, cropDecodeTargetSize(2000, 4000, maxWidthPx = 512, maxHeightPx = 512))
-        assertEquals(128 to 1, cropDecodeTargetSize(8192, 1, maxWidthPx = 128, maxHeightPx = 128))
-        assertEquals(1 to 128, cropDecodeTargetSize(1, 8192, maxWidthPx = 128, maxHeightPx = 128))
+        assertEquals(12 to 8, thumbnailTargetSize(12, 8, maxWidthPx = 512, maxHeightPx = 512))
+        assertEquals(512 to 256, thumbnailTargetSize(4000, 2000, maxWidthPx = 512, maxHeightPx = 512))
+        assertEquals(256 to 512, thumbnailTargetSize(2000, 4000, maxWidthPx = 512, maxHeightPx = 512))
+        assertEquals(128 to 1, thumbnailTargetSize(8192, 1, maxWidthPx = 128, maxHeightPx = 128))
+        assertEquals(1 to 128, thumbnailTargetSize(1, 8192, maxWidthPx = 128, maxHeightPx = 128))
     }
 }

@@ -12,7 +12,7 @@ import com.poppinzhang.natsuko.processing.SplitPlan
 data class ImageSplitState(
     val input: InputItem,
     val source: SplitSource? = null,
-    /** Display-sized decode for the split diagram, fullscreen editor, and preview only. */
+    /** Display-sized decode shared by the editor, arranged preview, and split animation. */
     val preview: Bitmap? = null,
     val loadError: UiText? = null,
     val options: SplitOptions = SplitOptions(),
@@ -40,3 +40,7 @@ data class ImageSplitState(
         source?.let { ImageSplitGeometry.hasCustomDividers(it.width, it.height, options) } ?: false
     }
 }
+
+enum class SplitAnimationPhase { EXPORTING, EXPORTED, FINISHED }
+
+data class SplitAnimationState(val runId: Long, val phase: SplitAnimationPhase = SplitAnimationPhase.EXPORTING)

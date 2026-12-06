@@ -1,7 +1,5 @@
 package com.poppinzhang.natsuko.ui
 
-import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -26,26 +24,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.poppinzhang.natsuko.R
 import com.poppinzhang.natsuko.model.OutputArtifact
-import java.io.File
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 
 private const val SINGLE_MAX_DECODE_PX = 1440
 private const val TILE_MAX_DECODE_PX = 512
 private const val MIN_DECODE_PX = 32
-
-private val CropDecodeDispatcher = Dispatchers.IO.limitedParallelism(3)
-
-private sealed interface CropBitmapState {
-    data object Loading : CropBitmapState
-    data object Failed : CropBitmapState
-    data class Loaded(val bitmap: Bitmap) : CropBitmapState
-}
 
 @Composable
 internal fun CropResultGallery(outputs: List<OutputArtifact>) {
@@ -77,8 +62,8 @@ private fun SingleCropPhoto(output: OutputArtifact, containerWidth: Dp, viewport
     val maxWidthPx = with(density) { contentWidth.roundToPx().coerceIn(MIN_DECODE_PX, SINGLE_MAX_DECODE_PX) }
     val maxHeightPx = with(density) { maxHeight.roundToPx().coerceIn(MIN_DECODE_PX, SINGLE_MAX_DECODE_PX) }
 
-    val state = rememberDecodedCropBitmap(output.file, maxWidthPx, maxHeightPx, lowRam = false)
-    val loaded = (state as? CropBitmapState.Loaded)?.bitmap
+    val state = rememberOutputThumbnail(output.file, maxWidthPx, maxHeightPx, lowRam = false)
+    val loaded = (state as? OutputThumbnail.Loaded)?.bitmap
     val aspect = loaded?.let { (it.width.toFloat() / it.height.coerceAtLeast(1)).coerceIn(0.05f, 20f) }
     val stageHeight = if (aspect != null) {
         (contentWidth / aspect).coerceIn(minOf(96.dp, maxHeight), maxHeight)
@@ -135,7 +120,7 @@ private fun MultiCropMosaic(outputs: List<OutputArtifact>, containerWidth: Dp, v
                     val index = row * columns + col
                     if (index < outputs.size) {
                         val output = outputs[index]
-                        val state = rememberDecodedCropBitmap(output.file, decodeWidthPx, decodeHeightPx, lowRam = true)
+                        val state = rememberOutputThumbnail(output.file, decodeWidthPx, decodeHeightPx, lowRam = true)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -160,21 +145,21 @@ private fun MultiCropMosaic(outputs: List<OutputArtifact>, containerWidth: Dp, v
 private fun CropBitmapContent(
     output: OutputArtifact,
     index: Int,
-    state: CropBitmapState,
+    state: OutputThumbnail,
     contentScale: ContentScale,
     showLoading: Boolean,
     failedIconSize: Dp,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
-        CropBitmapState.Loading -> if (showLoading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-        CropBitmapState.Failed -> Icon(
+        OutputThumbnail.Loading -> if (showLoading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        OutputThumbnail.Failed -> Icon(
             Icons.Outlined.Close,
             contentDescription = stringResource(R.string.main_preview_unavailable),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(failedIconSize).testTag("crop-result-gallery-unavailable-$index"),
         )
-        is CropBitmapState.Loaded -> Image(
+        is OutputThumbnail.Loaded -> Image(
             bitmap = remember(state.bitmap) { state.bitmap.asImageBitmap() },
             contentDescription = stringResource(R.string.main_image_description, index + 1, output.label.asString()),
             contentScale = contentScale,
@@ -183,56 +168,7 @@ private fun CropBitmapContent(
     }
 }
 
-@Composable
-private fun rememberDecodedCropBitmap(file: File, maxWidthPx: Int, maxHeightPx: Int, lowRam: Boolean): CropBitmapState {
-    val path = file.absolutePath
-    var state by remember(path, maxWidthPx, maxHeightPx, lowRam) { mutableStateOf<CropBitmapState>(CropBitmapState.Loading) }
-    LaunchedEffect(path, maxWidthPx, maxHeightPx, lowRam) {
-        var unpublished: Bitmap? = null
-        try {
-            val decoded = withContext(CropDecodeDispatcher) {
-                ensureActive()
-                decodeCropOutputBitmap(file, maxWidthPx, maxHeightPx, lowRam)?.also { unpublished = it }
-            }
-            ensureActive()
-            state = if (decoded != null) CropBitmapState.Loaded(decoded) else CropBitmapState.Failed
-            unpublished = null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } finally {
-            unpublished?.takeUnless { it.isRecycled }?.recycle()
-        }
-    }
-    return state
-}
-
 internal fun cropGalleryColumns(count: Int): Int {
     require(count > 0)
     return if (count == 3) 3 else ceil(sqrt(count.toDouble())).toInt()
-}
-
-internal fun cropDecodeTargetSize(sourceWidth: Int, sourceHeight: Int, maxWidthPx: Int, maxHeightPx: Int): Pair<Int, Int> {
-    require(sourceWidth > 0 && sourceHeight > 0 && maxWidthPx > 0 && maxHeightPx > 0)
-    if (sourceWidth <= maxWidthPx && sourceHeight <= maxHeightPx) return sourceWidth to sourceHeight
-    val scale = minOf(maxWidthPx.toDouble() / sourceWidth, maxHeightPx.toDouble() / sourceHeight)
-    return (sourceWidth * scale).roundToInt().coerceIn(1, maxWidthPx) to
-        (sourceHeight * scale).roundToInt().coerceIn(1, maxHeightPx)
-}
-
-internal fun decodeCropOutputBitmap(file: File, maxWidthPx: Int, maxHeightPx: Int, lowRam: Boolean): Bitmap? {
-    if (maxWidthPx <= 0 || maxHeightPx <= 0 || !file.isFile || file.length() <= 0L) return null
-    return try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
-            check(info.size.width > 0 && info.size.height > 0)
-            val (w, h) = cropDecodeTargetSize(info.size.width, info.size.height, maxWidthPx, maxHeightPx)
-            if (w != info.size.width || h != info.size.height) decoder.setTargetSize(w, h)
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.memorySizePolicy =
-                if (lowRam) ImageDecoder.MEMORY_POLICY_LOW_RAM else ImageDecoder.MEMORY_POLICY_DEFAULT
-        }
-    } catch (_: OutOfMemoryError) {
-        null
-    } catch (_: Exception) {
-        null
-    }
 }

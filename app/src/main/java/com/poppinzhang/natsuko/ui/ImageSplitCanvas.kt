@@ -1,6 +1,7 @@
 package com.poppinzhang.natsuko.ui
 
 import android.graphics.Bitmap
+import android.graphics.Rect as BitmapRect
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -49,6 +50,7 @@ import com.poppinzhang.natsuko.model.SplitMode
 import com.poppinzhang.natsuko.model.SplitSource
 import com.poppinzhang.natsuko.processing.ImageSplitGeometry
 import com.poppinzhang.natsuko.processing.SplitPlan
+import com.poppinzhang.natsuko.processing.SplitSlice
 import kotlin.math.roundToInt
 
 private const val MAX_SPLIT_VIEW_ZOOM = 8f
@@ -339,7 +341,9 @@ internal fun SplitPreviewCanvas(
         }
 
     val bitmapPaint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
-    val srcRect = remember { android.graphics.Rect() }
+    val sourceRects = remember(plan, preview) {
+        plan.slices.map { splitPreviewSourceRect(it, plan, preview) }
+    }
     val dstRect = remember { RectF() }
 
     Canvas(
@@ -353,25 +357,16 @@ internal fun SplitPreviewCanvas(
         val currentLayout = layout ?: return@Canvas
         val centerX = size.width / 2f
         val centerY = size.height / 2f
-        val scaleX = preview.width.toDouble() / plan.sourceWidth
-        val scaleY = preview.height.toDouble() / plan.sourceHeight
 
         drawIntoCanvas { canvas ->
             for (item in currentLayout.slices) {
-                val s = item.slice
-                val srcLeft = (s.left * scaleX).roundToInt().coerceIn(0, preview.width - 1)
-                val srcTop = (s.top * scaleY).roundToInt().coerceIn(0, preview.height - 1)
-                val srcRight = (s.right * scaleX).roundToInt().coerceIn(srcLeft + 1, preview.width)
-                val srcBottom = (s.bottom * scaleY).roundToInt().coerceIn(srcTop + 1, preview.height)
-                srcRect.set(srcLeft, srcTop, srcRight, srcBottom)
-
                 val dstLeft = (item.left - centerX) * zoom + centerX + pan.x
                 val dstTop = (item.top - centerY) * zoom + centerY + pan.y
                 val dstRight = (item.right - centerX) * zoom + centerX + pan.x
                 val dstBottom = (item.bottom - centerY) * zoom + centerY + pan.y
                 dstRect.set(dstLeft, dstTop, dstRight, dstBottom)
 
-                canvas.nativeCanvas.drawBitmap(preview, srcRect, dstRect, bitmapPaint)
+                canvas.nativeCanvas.drawBitmap(preview, sourceRects[item.slice.index], dstRect, bitmapPaint)
             }
         }
     }
@@ -626,4 +621,15 @@ private fun rememberSplitCheckerBrush(): ShaderBrush {
         canvas.drawRect(tile.toFloat(), tile.toFloat(), tile * 2f, tile * 2f, dark)
         ShaderBrush(ImageShader(bitmap, TileMode.Repeated, TileMode.Repeated))
     }
+}
+
+internal fun splitPreviewSourceRect(slice: SplitSlice, plan: SplitPlan, bitmap: Bitmap): BitmapRect {
+    val sx = bitmap.width.toDouble() / plan.sourceWidth
+    val sy = bitmap.height.toDouble() / plan.sourceHeight
+    val left = (slice.left * sx).roundToInt().coerceIn(0, bitmap.width - 1)
+    val top = (slice.top * sy).roundToInt().coerceIn(0, bitmap.height - 1)
+    return BitmapRect(
+        left, top, (slice.right * sx).roundToInt().coerceIn(left + 1, bitmap.width),
+        (slice.bottom * sy).roundToInt().coerceIn(top + 1, bitmap.height),
+    )
 }

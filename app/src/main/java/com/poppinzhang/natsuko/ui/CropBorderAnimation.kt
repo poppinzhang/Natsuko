@@ -2,16 +2,11 @@ package com.poppinzhang.natsuko.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Color as AndroidColor
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PathMeasure
-import android.graphics.RadialGradient
 import android.graphics.Rect as AndroidRect
 import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.SweepGradient
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
@@ -117,11 +112,6 @@ internal object CropBorderTimeline {
 }
 
 internal object CropBorderGeometry {
-    internal val TRACE_COLORS = intArrayOf(
-        0xFF4285F4.toInt(), 0xFF2DA8FF.toInt(), 0xFF34A853.toInt(),
-        0xFFFBBC05.toInt(), 0xFFEA4335.toInt(), 0xFF8AB4F8.toInt(), 0xFF4285F4.toInt(),
-    )
-    internal val TRACE_STOPS = floatArrayOf(0f, 0.17f, 0.35f, 0.55f, 0.75f, 0.90f, 1f)
     private val SHARD_ACCENTS = intArrayOf(0xFF4285F4.toInt(), 0xFF34A853.toInt(), 0xFFFBBC05.toInt(), 0xFFEA4335.toInt())
 
     fun clampBounds(w: Int, h: Int, b: BlackBorderBounds): BlackBorderBounds {
@@ -286,7 +276,6 @@ private class CropStageRenderer(
     bitmapWidth: Int,
     bitmapHeight: Int,
 ) {
-    private val sparkR = 15f * density
     private val cropPath = Path().apply {
         val c = layout.cropRect
         moveTo(c.left, c.top)
@@ -295,14 +284,11 @@ private class CropStageRenderer(
         lineTo(c.left, c.bottom)
         close()
     }
-    private val measure = PathMeasure(cropPath, false)
-    private val perimeter = measure.length
-    private val sweep = SweepGradient(layout.cropRect.center.x, layout.cropRect.center.y, CropBorderGeometry.TRACE_COLORS, CropBorderGeometry.TRACE_STOPS)
-    private val sparkShader = RadialGradient(
-        0f, 0f, sparkR,
-        intArrayOf(0xFFFFFFFF.toInt(), 0xD8FFFFFF.toInt(), 0x668AB4F8.toInt(), 0x004285F4),
-        floatArrayOf(0f, 0.28f, 0.62f, 1f), Shader.TileMode.CLAMP,
+    private val trace = IridescentTrace(
+        cropPath, density, minOf(layout.cropRect.width, layout.cropRect.height),
+        IridescentTrace.sweep(layout.cropRect.center.x, layout.cropRect.center.y),
     )
+    private val traceMatrix = Matrix()
     private val shards = CropBorderGeometry.generateShards(
         layout, bitmapWidth, bitmapHeight, 46f * density, 42f * density, 12f * density,
     ).map { s ->
@@ -317,11 +303,6 @@ private class CropStageRenderer(
 
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val tracePath = Path()
-    private val tailPath = Path()
-    private val matrix = Matrix()
-    private val tipPos = FloatArray(2)
     private val imgDst = RectF(layout.imageRect.left, layout.imageRect.top, layout.imageRect.right, layout.imageRect.bottom)
     private val cropDst = RectF(layout.cropRect.left, layout.cropRect.top, layout.cropRect.right, layout.cropRect.bottom)
     private val frameRect = RectF()
@@ -347,7 +328,9 @@ private class CropStageRenderer(
                 drawHairline(nc, cropDst, outlineArgb)
                 if (phase.breakProgress < 1f) drawShards(nc, bitmap, phase.breakProgress)
             }
-            if (phase.traceAlpha > 0.005f && phase.traceProgress > 0f && perimeter > 0f) drawTrace(nc, phase, isDark)
+            val center = layout.cropRect.center
+            traceMatrix.setRotate(-135f + 58f * phase.traceProgress + 24f * phase.breakProgress, center.x, center.y)
+            trace.draw(nc, phase.traceProgress, phase.traceAlpha, phase.flash, isDark, traceMatrix)
         } finally {
             nc.restoreToCount(rootSave)
         }
@@ -383,41 +366,6 @@ private class CropStageRenderer(
         }
     }
 
-    private fun drawTrace(nc: AndroidCanvas, phase: CropBorderPhase, isDark: Boolean) {
-        val scale = (minOf(layout.cropRect.width, layout.cropRect.height) / (48f * density)).coerceIn(0.45f, 1f)
-        val boost = 1f + 0.35f * phase.flash
-        matrix.setRotate(-135f + 58f * phase.traceProgress + 24f * phase.breakProgress, layout.cropRect.center.x, layout.cropRect.center.y)
-        sweep.setLocalMatrix(matrix)
-
-        val endDist = perimeter * phase.traceProgress
-        tracePath.rewind()
-        measure.getSegment(0f, endDist, tracePath, true)
-
-        drawStroke(nc, tracePath, 13f * density * scale * boost, phase.traceAlpha * if (isDark) 0.24f else 0.16f, sweep)
-        drawStroke(nc, tracePath, 6.5f * density * scale * boost, phase.traceAlpha * 0.44f, sweep)
-        drawStroke(nc, tracePath, 2.8f * density * scale, phase.traceAlpha * 0.96f, sweep)
-        drawStroke(nc, tracePath, 1.15f * density * scale, phase.traceAlpha * (0.72f + 0.28f * phase.flash), null)
-
-        if (phase.traceProgress < 0.999f) {
-            tailPath.rewind()
-            measure.getSegment(perimeter * (phase.traceProgress - 0.22f).coerceAtLeast(0f), endDist, tailPath, true)
-            drawStroke(nc, tailPath, 4f * density * scale, phase.traceAlpha * 0.34f, null)
-            measure.getPosTan(endDist, tipPos, null)
-            drawSpark(nc, tipPos[0], tipPos[1], sparkR * scale, 2.4f * density * scale, phase.traceAlpha * (phase.traceProgress / 0.06f).coerceIn(0f, 1f))
-        }
-        if (phase.flash > 0.01f) {
-            drawSpark(nc, layout.cropRect.left, layout.cropRect.top, sparkR * scale * (1.15f + 0.35f * phase.flash), 2.75f * density * scale, phase.flash * 0.92f)
-        }
-    }
-
-    private fun drawStroke(nc: AndroidCanvas, path: Path, width: Float, alpha: Float, shader: Shader?) {
-        strokePaint.shader = shader
-        if (shader == null) strokePaint.color = AndroidColor.WHITE
-        strokePaint.strokeWidth = width
-        strokePaint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
-        nc.drawPath(path, strokePaint)
-    }
-
     private fun drawHairline(nc: AndroidCanvas, target: RectF, argb: Int) {
         val width = 1f * density
         val half = width * 0.5f
@@ -426,21 +374,6 @@ private class CropStageRenderer(
         strokePaint.color = argb
         strokePaint.strokeWidth = width
         nc.drawRect(frameRect, strokePaint)
-    }
-
-    private fun drawSpark(nc: AndroidCanvas, x: Float, y: Float, radius: Float, coreR: Float, alpha: Float) {
-        if (alpha <= 0.01f || radius <= 0f) return
-        val s = radius / sparkR
-        matrix.setScale(s, s)
-        matrix.postTranslate(x, y)
-        sparkShader.setLocalMatrix(matrix)
-        sparkPaint.shader = sparkShader
-        sparkPaint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
-        nc.drawCircle(x, y, radius, sparkPaint)
-        sparkPaint.shader = null
-        sparkPaint.color = AndroidColor.WHITE
-        sparkPaint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
-        nc.drawCircle(x, y, coreR, sparkPaint)
     }
 
     private fun scaleAlpha(argb: Int, factor: Float): Int =
