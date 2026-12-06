@@ -2,7 +2,7 @@
 
 ## 概述与输入
 
-首页「图片」分类的「敏感信息打码」（`Feature.SENSITIVE_REDACTION`）及分享入口 `SensitiveRedactionShare` 在应用进程内离线给出单张静态图片的敏感区域建议，经人工检查增删后，以不透明纯黑压平导出无原图元数据的 PNG。全程不联网，不依赖 Google Play 服务、ML Kit 或外部 OCR，识别文本与二维码载荷不写盘、不记日志。
+首页「图片编辑」分类的「敏感信息打码」（`Feature.SENSITIVE_REDACTION`）及分享入口 `SensitiveRedactionShare` 在应用进程内离线给出单张静态图片的敏感区域建议，经人工检查增删后，以不透明纯黑压平导出无原图元数据的 PNG。全程不联网，不依赖 Google Play 服务、ML Kit 或外部 OCR，识别文本与二维码载荷不写盘、不记日志。
 
 - **单图导入**：多张图片分享去重过滤后先进入 `SingleImageChooserScreen` 显式选一张，不静默取首张，也不批量处理或自动导出。
 - **格式与上限**：通过系统 `ImageDecoder` 可靠支持静态 PNG 与 JPEG，其他静态图片格式取决于设备系统解码器。编码输入上限 **96 MiB**，最长边不超过 **8192 px**、总像素不超过 **1600 万**。
