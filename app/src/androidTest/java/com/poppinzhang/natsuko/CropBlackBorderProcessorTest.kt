@@ -12,7 +12,9 @@ import com.poppinzhang.natsuko.data.OutputRepository
 import com.poppinzhang.natsuko.model.InputItem
 import com.poppinzhang.natsuko.model.OutputArtifact
 import com.poppinzhang.natsuko.model.text
+import com.poppinzhang.natsuko.processing.BlackBorderBounds
 import com.poppinzhang.natsuko.processing.CropBlackBorderProcessor
+import com.poppinzhang.natsuko.processing.CropBorderPreview
 import java.io.File
 import java.util.concurrent.CancellationException
 import org.junit.After
@@ -94,6 +96,27 @@ class CropBlackBorderProcessorTest {
     }
 
     @Test
+    fun firstPreviewKeepsFullImageAndOriginalPixelBoundsAfterProcessing() {
+        val inputs = listOf(
+            image("wide.png", 2560, 40) { x, _ -> if (x in 80 until 2400) Color.BLUE else Color.BLACK },
+            image("other.png", 7, 9) { _, _ -> Color.RED },
+        )
+        val previews = mutableListOf<CropBorderPreview>()
+        val result = processor.process(inputs, onPreview = { previews += it }) { _, _, _ -> }
+
+        assertTrue(result.failures.isEmpty())
+        val preview = previews.single()
+        assertEquals(2560, preview.sourceWidth)
+        assertEquals(40, preview.sourceHeight)
+        assertEquals(BlackBorderBounds(80, 0, 2400, 40), preview.bounds)
+        assertEquals(1280, preview.bitmap.width)
+        assertEquals(20, preview.bitmap.height)
+        assertEquals(Color.BLACK, preview.bitmap.getPixel(0, 0))
+        assertEquals(Color.BLUE, preview.bitmap.getPixel(50, 0))
+        assertBitmap(result.outputs.first(), 2320, 40)
+    }
+
+    @Test
     fun corruptAndMissingFilesDoNotPreventLaterValidFilesFromProcessing() {
         val corrupt = File(fixtureDirectory, "broken.png").apply { writeText("not an image") }
         val missing = File(fixtureDirectory, "missing.png")
@@ -102,7 +125,7 @@ class CropBlackBorderProcessorTest {
             image("valid.png", 5, 5) { x, y -> if (x in 1..3 && y in 1..3) Color.WHITE else Color.BLACK },
             input(missing),
         )
-        val result = processor.process(inputs) { _, _, _ -> }
+        val result = processor.process(inputs, onPreview = { throw AssertionError("The first input failed to decode") }) { _, _, _ -> }
 
         assertEquals(1, result.outputs.size)
         assertEquals("2_valid_cropped.png", result.outputs.single().file.name)
@@ -120,6 +143,7 @@ class CropBlackBorderProcessorTest {
         assertTrue(result.outputs.isEmpty())
         assertEquals("invalid.png", result.failures.single().source.resolve(context))
         assertTrue(result.failures.single().reason.resolve(context).isNotBlank())
+        assertEquals(initialDirectories, outputRoot.listFiles().orEmpty().toSet())
     }
 
     @Test
@@ -145,6 +169,21 @@ class CropBlackBorderProcessorTest {
         assertEquals(longName, result.outputs[99].label.resolve(context))
         assertEquals("101_${"界".repeat(69)}_cropped.png", result.outputs[100].file.name)
         assertTrue(result.outputs.all { it.file.name.toByteArray(Charsets.UTF_8).size <= 255 && it.file.isFile })
+    }
+
+    @Test
+    fun cancellingAfterFirstFileCompletesRemovesUnpublishedBatch() {
+        val first = image("first.png", 20, 20) { _, _ -> Color.BLUE }
+        val second = image("second.png", 20, 20) { _, _ -> Color.RED }
+        val cancel = CancellationException("Cancelled before the second image")
+        val error = runCatching {
+            processor.process(listOf(first, second)) { completed, _, _ ->
+                if (completed == 1) throw cancel
+            }
+        }.exceptionOrNull()
+
+        assertSame(cancel, error)
+        assertEquals(initialDirectories, outputRoot.listFiles().orEmpty().toSet())
     }
 
     @Test
@@ -190,10 +229,16 @@ class CropBlackBorderProcessorTest {
             setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
             saveAttributes()
         }
-        val result = processor.process(listOf(source)) { _, _, _ -> }
+        lateinit var preview: CropBorderPreview
+        val result = processor.process(listOf(source), onPreview = { preview = it }) { _, _, _ -> }
 
         assertTrue(result.failures.isEmpty())
         assertBitmap(result.outputs.single(), 24, 24)
+        assertEquals(24, preview.sourceWidth)
+        assertEquals(40, preview.sourceHeight)
+        assertEquals(BlackBorderBounds(0, 8, 24, 32), preview.bounds)
+        assertEquals(Color.BLACK, preview.bitmap.getPixel(0, 0))
+        assertEquals(Color.WHITE, preview.bitmap.getPixel(0, 20))
     }
 
     private fun image(

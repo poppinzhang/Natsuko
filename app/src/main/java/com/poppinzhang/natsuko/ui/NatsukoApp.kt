@@ -15,7 +15,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +83,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -199,7 +208,12 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
 
     val pick: (Feature) -> Unit = { feature ->
         when (feature) {
-            Feature.CROP_BLACK_BORDER -> cropPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            Feature.CROP_BLACK_BORDER -> cropPicker.launch(
+                PickVisualMediaRequest.Builder()
+                    .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    .setOrderedSelection(true)
+                    .build(),
+            )
             Feature.IMAGE_MERGE -> mergePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             Feature.IMAGES_TO_PDF -> pdfImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             Feature.PDF_TO_IMAGES -> pdfPicker.launch(arrayOf("application/pdf"))
@@ -216,13 +230,52 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
     BackHandler(enabled = state.screen != AppScreen.HOME || state.isProcessing || state.isSavingToUserStorage) { viewModel.back() }
 
     when (state.screen) {
-        AppScreen.HOME -> HomeScreen(
-            state = state,
-            onFeature = pick,
-            onSettings = viewModel::openSettings,
-            onResults = viewModel::openResults,
-            onAbout = viewModel::openAbout,
-        )
+        AppScreen.HOME, AppScreen.CROP_ANIMATION, AppScreen.RESULT -> AnimatedContent(
+            targetState = state.screen,
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            transitionSpec = {
+                if (initialState == AppScreen.CROP_ANIMATION || targetState == AppScreen.CROP_ANIMATION) {
+                    (fadeIn(tween(150)) togetherWith fadeOut(tween(150))).using(null)
+                } else {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                }
+            },
+            label = "Crop workflow",
+        ) { screen ->
+            // Keep the departing photo on screen until its fade finishes, even after the
+            // ViewModel releases the preview or starts saving results to user storage.
+            var lastPage by remember { mutableStateOf(state) }
+            val page = if (state.screen == screen) state else lastPage
+            SideEffect { lastPage = page }
+            when (screen) {
+                AppScreen.HOME -> HomeScreen(
+                    state = page,
+                    onFeature = pick,
+                    onSettings = viewModel::openSettings,
+                    onResults = viewModel::openResults,
+                    onAbout = viewModel::openAbout,
+                )
+                AppScreen.CROP_ANIMATION -> CropBorderAnimation(
+                    preview = page.cropBorderPreview,
+                    progress = page.progress,
+                    onFinished = { viewModel.finishCropAnimation(page.cropBorderPreview) },
+                    onCancel = viewModel::cancelProcessing,
+                )
+                AppScreen.RESULT -> ResultScreen(
+                    state = page,
+                    onHome = viewModel::reset,
+                    onStorageEnabledChange = viewModel::setSaveToUserStorage,
+                    onRetrySave = viewModel::retryUserStorageSave,
+                    onSettings = viewModel::openSettings,
+                    onDownloadAgain = { viewModel.openTwitterDownload(page.feature ?: Feature.DOWNLOAD_TWITTER_VIDEO) },
+                    onConvertToGif = viewModel::convertDownloadedVideoToGif,
+                    onMergeImages = viewModel::mergeDownloadedImages,
+                    onContinueEditing = viewModel::continueAdjustmentEditing,
+                    onContinueSplitEditing = viewModel::continueSplitEditing,
+                )
+                else -> Unit
+            }
+        }
         AppScreen.ABOUT -> AboutScreen(
             selectedProjectId = state.aboutProjectId,
             onProject = viewModel::openOpenSourceProject,
@@ -288,18 +341,6 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
             onGifLoop = viewModel::updateGifLoop,
             onDeleteChainedOriginalsChange = viewModel::updateDeleteChainedOriginals,
             onProcess = viewModel::process,
-        )
-        AppScreen.RESULT -> ResultScreen(
-            state = state,
-            onHome = viewModel::reset,
-            onStorageEnabledChange = viewModel::setSaveToUserStorage,
-            onRetrySave = viewModel::retryUserStorageSave,
-            onSettings = viewModel::openSettings,
-            onDownloadAgain = { viewModel.openTwitterDownload(state.feature ?: Feature.DOWNLOAD_TWITTER_VIDEO) },
-            onConvertToGif = viewModel::convertDownloadedVideoToGif,
-            onMergeImages = viewModel::mergeDownloadedImages,
-            onContinueEditing = viewModel::continueAdjustmentEditing,
-            onContinueSplitEditing = viewModel::continueSplitEditing,
         )
         AppScreen.ADJUST_CHOOSE -> SingleImageChooserScreen(
             title = R.string.adjust_choose_title,
@@ -414,7 +455,9 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
         TwitterLoginStep.SIGN_IN -> TwitterLoginDialog(viewModel::completeTwitterLogin, viewModel::cancelProcessing)
         null -> Unit
     }
-    if (state.isProcessing && state.copyLocation?.conflict == null && state.twitterVideoSelection == null && state.twitterLoginStep == null) {
+    if (state.isProcessing && state.screen != AppScreen.CROP_ANIMATION &&
+        state.copyLocation?.conflict == null && state.twitterVideoSelection == null && state.twitterLoginStep == null
+    ) {
         ProcessingDialog(state.progress, viewModel::cancelProcessing)
     }
 }
@@ -1085,6 +1128,9 @@ private fun ResultScreen(
                         )
                     }
                 }
+            }
+            if (feature == Feature.CROP_BLACK_BORDER && outputs.isNotEmpty()) {
+                item { CropResultGallery(outputs) }
             }
             if (feature == Feature.IMAGE_ADJUSTMENT && state.adjustment != null) {
                 item {

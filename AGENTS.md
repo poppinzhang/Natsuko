@@ -25,7 +25,7 @@ When the user selects a feature, navigate to an image picker where they can choo
 After an image is selected:
 
 * If the selected feature requires additional configuration or options, open a dedicated screen for that feature and allow the user to configure the processing parameters.
-* If the feature can process the image immediately without additional input, perform the operation directly, show a success message, and return to the main screen.
+* If the feature can process the image immediately without additional input, start processing directly. By default, show a success message and return to the main screen. For in-app black-border cropping, show the first selected image's crop animation and then open the result screen.
 
 All newly generated images must be saved to an application-specific image directory managed by this app.
 

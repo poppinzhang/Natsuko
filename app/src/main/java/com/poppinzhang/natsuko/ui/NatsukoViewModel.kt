@@ -61,6 +61,7 @@ import com.poppinzhang.natsuko.processing.ImageMergeProcessor
 import com.poppinzhang.natsuko.processing.ImageSplitGeometry
 import com.poppinzhang.natsuko.processing.ImageSplitProcessor
 import com.poppinzhang.natsuko.processing.CropBlackBorderProcessor
+import com.poppinzhang.natsuko.processing.CropBorderPreview
 import com.poppinzhang.natsuko.processing.ImagesToPdfProcessor
 import com.poppinzhang.natsuko.processing.SensitiveRecognition
 import com.poppinzhang.natsuko.processing.recognizeSensitiveRegions
@@ -91,13 +92,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, REDACTION_CHOOSE, REDACTION_REVIEW }
+enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, CROP_ANIMATION, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, REDACTION_CHOOSE, REDACTION_REVIEW }
 
 enum class TwitterLoginStep { CONSENT, SIGN_IN }
 
@@ -119,6 +121,8 @@ data class NatsukoUiState(
     val originalDeletionFailures: List<ProcessingFailure> = emptyList(),
     val isProcessing: Boolean = false,
     val progress: ProcessingProgress = ProcessingProgress(0, 1, text(R.string.backend_preparing)),
+    val cropBorderPreview: CropBorderPreview? = null,
+    val cropAnimationFinished: Boolean = false,
     val outcome: ProcessingOutcome? = null,
     val errorMessage: UiText? = null,
     val successMessage: UiText? = null,
@@ -210,7 +214,7 @@ class NatsukoViewModel @JvmOverloads constructor(
     private var splitLoadJob: Job? = null
     private var splitLoadGeneration = 0
     private sealed interface PendingImport {
-        data class Files(val feature: Feature, val uris: List<Uri>) : PendingImport
+        data class Files(val feature: Feature, val uris: List<Uri>, val fromShare: Boolean) : PendingImport
         data class TwitterLink(val feature: Feature, val text: String) : PendingImport
         data object CopyLocation : PendingImport
     }
@@ -261,7 +265,9 @@ class NatsukoViewModel @JvmOverloads constructor(
     private fun isBusy() = mutableState.value.let { it.isProcessing || it.isSavingToUserStorage } ||
         appUpdate.state.value.blocksOtherWork
 
-    fun acceptSelection(feature: Feature, uris: List<Uri>) {
+    fun acceptSelection(feature: Feature, uris: List<Uri>) = importFiles(feature, uris, fromShare = false)
+
+    private fun importFiles(feature: Feature, uris: List<Uri>, fromShare: Boolean) {
         if (feature == Feature.COPY_LOCATION) {
             importLocationSources(uris)
             return
@@ -275,7 +281,7 @@ class NatsukoViewModel @JvmOverloads constructor(
             mutableState.update { it.copy(errorMessage = text(R.string.backend_wait_before_import)) }
             return
         }
-        if (deferImportForAdjustment(PendingImport.Files(feature, uris))) return
+        if (deferImportForAdjustment(PendingImport.Files(feature, uris, fromShare))) return
         if (mutableState.value.feature == Feature.SENSITIVE_REDACTION) {
             // Invalidate the old review (and its export action) while new URIs are resolving.
             redactionLoadJob?.cancel()
@@ -343,7 +349,11 @@ class NatsukoViewModel @JvmOverloads constructor(
             discardSplit()
             val automatic = feature == Feature.CROP_BLACK_BORDER
             mutableState.value = NatsukoUiState(
-                screen = if (automatic) AppScreen.HOME else AppScreen.CONFIGURE,
+                screen = when {
+                    !automatic -> AppScreen.CONFIGURE
+                    fromShare -> AppScreen.HOME
+                    else -> AppScreen.CROP_ANIMATION
+                },
                 feature = feature,
                 inputs = if (feature == Feature.VIDEO_TO_GIF) valid.take(1) else valid,
                 storageSettings = storagePreferences.read(),
@@ -380,7 +390,7 @@ class NatsukoViewModel @JvmOverloads constructor(
             mutableState.update { it.copy(errorMessage = text(R.string.backend_wait_before_import)) }
             return
         }
-        if (deferImportForAdjustment(PendingImport.Files(Feature.COPY_LOCATION, uris))) return
+        if (deferImportForAdjustment(PendingImport.Files(Feature.COPY_LOCATION, uris, fromShare = false))) return
         openCopyLocation()
         val generation = locationImportGeneration
         mutableState.update { it.copy(copyLocation = CopyLocationUiState(isLoading = true)) }
@@ -520,7 +530,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         when {
             feature == null -> mutableState.update { it.copy(errorMessage = text(R.string.backend_share_feature_unknown)) }
             uris.isEmpty() -> mutableState.update { it.copy(errorMessage = text(R.string.backend_share_no_readable_files)) }
-            else -> acceptSelection(feature, uris)
+            else -> importFiles(feature, uris, fromShare = true)
         }
     }
 
@@ -843,6 +853,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         importJob?.cancel()
         val snapshot = mutableState.value
         val feature = snapshot.feature ?: return
+        val animateCrop = snapshot.screen == AppScreen.CROP_ANIMATION
         if (feature == Feature.COPY_LOCATION) return // Targets start their own automatic batch.
         if (feature == Feature.SENSITIVE_REDACTION) {
             (snapshot.redaction as? RedactionState.Review)?.let(::exportRedaction)
@@ -871,16 +882,16 @@ class NatsukoViewModel @JvmOverloads constructor(
         }
         processingJob?.cancel()
         processingJob = viewModelScope.launch {
-            var unpublishedDownload: ProcessingOutcome? = null
-            suspend fun discardUnpublishedDownload() {
-                val outputs = unpublishedDownload?.outputs ?: return
+            var unpublishedOutcome: ProcessingOutcome? = null
+            suspend fun discardUnpublishedOutcome() {
+                val outputs = unpublishedOutcome?.outputs ?: return
                 withContext(NonCancellable) {
                     withContext(Dispatchers.IO) {
                         outputs.forEach { it.file.delete() }
                         outputs.mapNotNull { it.file.parentFile }.distinct().forEach { it.delete() }
                     }
                 }
-                unpublishedDownload = null
+                unpublishedOutcome = null
             }
             mutableState.update {
                 it.copy(
@@ -903,7 +914,14 @@ class NatsukoViewModel @JvmOverloads constructor(
                         }
                     }
                     when (feature) {
-                        Feature.CROP_BLACK_BORDER -> cropBlackBorderProcessor.process(snapshot.inputs, progress)
+                        Feature.CROP_BLACK_BORDER -> cropBlackBorderProcessor.process(
+                            snapshot.inputs,
+                            onPreview = if (animateCrop) { preview ->
+                                workContext.ensureActive()
+                                mutableState.update { it.copy(cropBorderPreview = preview) }
+                            } else null,
+                            onProgress = progress,
+                        ).also { unpublishedOutcome = it }
                         Feature.IMAGE_MERGE -> mergeProcessor.processWithMergedInputs(snapshot.inputs, snapshot.mergeOptions, progress).also {
                             mergedInputUris = it.mergedInputs.mapTo(mutableSetOf()) { input -> input.uri }
                         }.outcome
@@ -915,14 +933,14 @@ class NatsukoViewModel @JvmOverloads constructor(
                                 ?: twitterProcessor.process(snapshot.twitterLink, ::requestTwitterDownloadScope, progress)
                         }.also {
                             // Retain ownership across withContext's cancellable dispatch back to Main.
-                            unpublishedDownload = it
+                            unpublishedOutcome = it
                         }
                         Feature.DOWNLOAD_TWITTER_IMAGES -> downloadTwitterWithLogin {
                             downloadTwitterImages?.invoke(snapshot.twitterLink, progress)
                                 ?: twitterImagesProcessor.process(snapshot.twitterLink, progress)
                         }.also {
                             // Retain ownership across withContext's cancellable dispatch back to Main.
-                            unpublishedDownload = it
+                            unpublishedOutcome = it
                         }
                         Feature.IMAGE_SPLIT -> {
                             val split = checkNotNull(snapshot.split)
@@ -968,27 +986,35 @@ class NatsukoViewModel @JvmOverloads constructor(
                     originalDeletionFailures = deletion.failures
                     pruneDeletedOriginalsFromTwitterResult(deletion.deletedPrivateFiles)
                 }
-                val automaticSuccess = feature == Feature.CROP_BLACK_BORDER && outcome.failures.isEmpty() && outcome.outputs.isNotEmpty()
+                // A fast batch waits for the highlight. A slow batch can finish after the UI has
+                // already reported completion. A bad first input has no preview and never waits.
+                if (animateCrop && mutableState.value.cropBorderPreview != null) {
+                    state.first { it.cropAnimationFinished }
+                }
+                val automaticSuccess = feature == Feature.CROP_BLACK_BORDER && !animateCrop && outcome.failures.isEmpty() && outcome.outputs.isNotEmpty()
                 chainedOriginalOutputs = emptyMap()
                 mutableState.update {
                     it.copy(
                         screen = if (automaticSuccess) AppScreen.HOME else AppScreen.RESULT,
                         isProcessing = false,
+                        cropBorderPreview = null,
+                        cropAnimationFinished = false,
                         outcome = outcome,
                         deletedOriginalsCount = deletedOriginalsCount,
                         originalDeletionFailures = originalDeletionFailures,
                         successMessage = if (automaticSuccess) text(R.string.backend_crop_success, outcome.outputs.size) else null,
                     )
                 }
-                unpublishedDownload = null
+                unpublishedOutcome = null
                 if (mutableState.value.storageSettings.enabled) saveCurrentOutputs()
             } catch (_: CancellationException) {
-                discardUnpublishedDownload()
-                mutableState.update { it.copy(isProcessing = false) }
+                discardUnpublishedOutcome()
+                mutableState.update { if (animateCrop) freshState() else it.copy(isProcessing = false) }
             } catch (error: Throwable) {
-                discardUnpublishedDownload()
+                discardUnpublishedOutcome()
                 mutableState.update {
-                    it.copy(isProcessing = false, errorMessage = error.userMessage(R.string.backend_processing_failed))
+                    val next = if (animateCrop) freshState() else it
+                    next.copy(isProcessing = false, errorMessage = error.userMessage(R.string.backend_processing_failed))
                 }
             }
         }
@@ -996,6 +1022,11 @@ class NatsukoViewModel @JvmOverloads constructor(
 
     fun cancelProcessing() {
         processingJob?.cancel()
+    }
+
+    fun finishCropAnimation(preview: CropBorderPreview? = mutableState.value.cropBorderPreview) = mutableState.update {
+        if (it.screen == AppScreen.CROP_ANIMATION && preview != null && it.cropBorderPreview === preview) it.copy(cropAnimationFinished = true)
+        else it
     }
 
     fun dismissError() = mutableState.update { it.copy(errorMessage = null) }
@@ -1121,6 +1152,10 @@ class NatsukoViewModel @JvmOverloads constructor(
     }
 
     fun back() {
+        if (mutableState.value.screen == AppScreen.CROP_ANIMATION) {
+            cancelProcessing()
+            return
+        }
         if (isBusy()) return
         importJob?.cancel()
         val screen = mutableState.value.screen
@@ -1156,6 +1191,10 @@ class NatsukoViewModel @JvmOverloads constructor(
 
     fun reset() {
         val snapshot = mutableState.value
+        if (snapshot.screen == AppScreen.CROP_ANIMATION) {
+            cancelProcessing()
+            return
+        }
         if (snapshot.isSavingToUserStorage || (snapshot.feature == Feature.COPY_LOCATION && snapshot.isProcessing)) return
         releaseLocationSources()
         importJob?.cancel()
@@ -1348,7 +1387,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         discardAdjustment()
         mutableState.value = freshState()
         when (pending) {
-            is PendingImport.Files -> acceptSelection(pending.feature, pending.uris)
+            is PendingImport.Files -> importFiles(pending.feature, pending.uris, pending.fromShare)
             is PendingImport.TwitterLink -> openTwitterDownload(pending.feature, pending.text)
             PendingImport.CopyLocation -> openCopyLocation()
             null -> Unit

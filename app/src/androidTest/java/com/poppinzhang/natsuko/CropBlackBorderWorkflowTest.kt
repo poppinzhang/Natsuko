@@ -12,10 +12,12 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -25,6 +27,7 @@ import com.poppinzhang.natsuko.data.OutputStoragePreferences
 import com.poppinzhang.natsuko.data.OutputStorageSettings
 import com.poppinzhang.natsuko.model.Feature
 import com.poppinzhang.natsuko.model.OutputArtifact
+import com.poppinzhang.natsuko.processing.BlackBorderBounds
 import com.poppinzhang.natsuko.ui.AppScreen
 import com.poppinzhang.natsuko.ui.NatsukoApp
 import com.poppinzhang.natsuko.ui.NatsukoUiState
@@ -85,14 +88,28 @@ class CropBlackBorderWorkflowTest {
     }
 
     @Test
-    fun selectingSingleImageAutomaticallyCropsAndReturnsHomeWithReviewableResult() = runBlocking {
+    fun finishedCropWaitsForAnimationThenOpensResults() = runBlocking {
         val viewModel = newViewModel()
         val input = createImage()
 
         viewModel.acceptSelection(Feature.CROP_BLACK_BORDER, listOf(input))
+        val waiting = awaitState(viewModel) {
+            it.cropBorderPreview != null && it.progress.completed == it.progress.total
+        }
+        assertEquals(AppScreen.CROP_ANIMATION, waiting.screen)
+        assertTrue(waiting.isProcessing)
+        assertNull(waiting.outcome)
+        val preview = checkNotNull(waiting.cropBorderPreview)
+        assertEquals(BlackBorderBounds(4, 4, 16, 12), preview.bounds)
+        assertEquals(Color.BLACK, preview.bitmap.getPixel(0, 0))
+        assertEquals(CONTENT_COLOR, preview.bitmap.getPixel(4, 4))
+
+        viewModel.finishCropAnimation()
         val state = awaitOutcome(viewModel)
 
-        assertSuccessfulHome(state, expectedCount = 1)
+        assertEquals(AppScreen.RESULT, state.screen)
+        assertNull(state.cropBorderPreview)
+        assertNull(state.successMessage)
         val output = state.outcome!!.outputs.single()
         assertCroppedImage(output)
         assertNull(output.userStorage)
@@ -108,20 +125,9 @@ class CropBlackBorderWorkflowTest {
             original?.recycle()
         }
 
-        viewModel.openAbout()
-        assertEquals(AppScreen.ABOUT, viewModel.state.value.screen)
-        viewModel.openOpenSourceProject("natsuko")
-        viewModel.back()
-        assertEquals(AppScreen.ABOUT, viewModel.state.value.screen)
         viewModel.back()
         assertEquals(AppScreen.HOME, viewModel.state.value.screen)
-        assertEquals(state.successMessage, viewModel.state.value.successMessage)
-        assertEquals(state.outcome, viewModel.state.value.outcome)
-
-        viewModel.openResults()
-
-        assertEquals(AppScreen.RESULT, viewModel.state.value.screen)
-        assertEquals(state.outcome, viewModel.state.value.outcome)
+        assertNull(viewModel.state.value.outcome)
     }
 
     @Test
@@ -130,9 +136,15 @@ class CropBlackBorderWorkflowTest {
         composeRule.setContent { NatsukoTheme { NatsukoApp(viewModel) } }
         composeRule.onNodeWithText(context.getString(R.string.feature_crop_black_border)).assertIsDisplayed()
 
-        viewModel.acceptSelection(Feature.CROP_BLACK_BORDER, listOf(createImage()))
+        viewModel.handleShareIntent(shareIntent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, createImage()))
         val completed = awaitOutcome(viewModel)
         assertSuccessfulHome(completed, expectedCount = 1)
+        viewModel.openAbout()
+        viewModel.openOpenSourceProject("natsuko")
+        viewModel.back()
+        assertEquals(AppScreen.ABOUT, viewModel.state.value.screen)
+        viewModel.back()
+        assertEquals(completed.outcome, viewModel.state.value.outcome)
         composeRule.onNodeWithTag("home-crop-results").assertIsDisplayed().performClick()
 
         composeRule.onNodeWithTag("result-list").assertIsDisplayed()
@@ -207,6 +219,8 @@ class CropBlackBorderWorkflowTest {
         val viewModel = newViewModel()
 
         viewModel.acceptSelection(Feature.CROP_BLACK_BORDER, listOf(createImage()))
+        awaitState(viewModel) { it.cropBorderPreview != null }
+        viewModel.finishCropAnimation()
         val failed = awaitState(viewModel) { !it.isSavingToUserStorage && it.storageFailures.isNotEmpty() }
         outputs += failed.outcome!!.outputs
 
@@ -236,9 +250,11 @@ class CropBlackBorderWorkflowTest {
         }
         composeRule.setContent { NatsukoTheme { NatsukoApp(viewModel) } }
         viewModel.acceptSelection(Feature.CROP_BLACK_BORDER, listOf(fixtureUri(file)))
-        awaitOutcome(viewModel)
-        composeRule.onNodeWithTag("home-crop-results").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.backend_border_unchanged)).assertIsDisplayed()
+        composeRule.waitUntil(15_000) { viewModel.state.value.screen == AppScreen.RESULT }
+        composeRule.onNodeWithTag("crop-result-gallery-single").assertIsDisplayed()
+        val unchanged = context.getString(R.string.backend_border_unchanged)
+        composeRule.onNodeWithTag("result-list").performScrollToNode(hasText(unchanged))
+        composeRule.onNodeWithText(unchanged).assertIsDisplayed()
     }
 
     @Test
@@ -248,12 +264,46 @@ class CropBlackBorderWorkflowTest {
         val second = createImage()
 
         viewModel.acceptSelection(Feature.CROP_BLACK_BORDER, listOf(first, second, first))
+        awaitState(viewModel) { it.cropBorderPreview != null }
+        viewModel.finishCropAnimation()
         val state = awaitOutcome(viewModel)
 
-        assertSuccessfulHome(state, expectedCount = 2)
+        assertEquals(AppScreen.RESULT, state.screen)
         state.outcome!!.outputs.forEach(::assertCroppedImage)
         assertEquals(2, state.outcome.outputs.map { it.file }.distinct().size)
         assertEquals(state.progress.total, state.progress.completed)
+    }
+
+    @Test
+    fun firstCorruptLocalImageSkipsAnimationAndReportsLaterSuccess() = runBlocking {
+        val viewModel = newViewModel()
+        val bad = createFile("png", "broken".toByteArray())
+        viewModel.acceptSelection(Feature.CROP_BLACK_BORDER, listOf(fixtureUri(bad), createImage()))
+
+        val state = awaitOutcome(viewModel)
+        assertEquals(AppScreen.RESULT, state.screen)
+        assertNull(state.cropBorderPreview)
+        assertEquals(bad.name, state.outcome!!.failures.single().source.resolve(context))
+        assertCroppedImage(state.outcome.outputs.single())
+    }
+
+    @Test
+    fun backDuringAnimationClearsPreviewAndAllowsAnotherWorkflow() = runBlocking {
+        val viewModel = newViewModel()
+        viewModel.acceptSelection(Feature.CROP_BLACK_BORDER, listOf(createImage()))
+        val previous = awaitState(viewModel) { it.cropBorderPreview != null }.cropBorderPreview
+        instrumentation.runOnMainSync { viewModel.back() }
+        val cancelled = awaitState(viewModel) { it.screen == AppScreen.HOME && !it.isProcessing }
+        assertNull(cancelled.cropBorderPreview)
+        assertNull(cancelled.outcome)
+
+        viewModel.finishCropAnimation()
+        viewModel.acceptSelection(Feature.CROP_BLACK_BORDER, listOf(createImage()))
+        awaitState(viewModel) { it.cropBorderPreview != null }
+        viewModel.finishCropAnimation(previous)
+        assertFalse(viewModel.state.value.cropAnimationFinished)
+        viewModel.finishCropAnimation()
+        assertCroppedImage(awaitOutcome(viewModel).outcome!!.outputs.single())
     }
 
     @Test

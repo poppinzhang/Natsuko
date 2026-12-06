@@ -137,6 +137,8 @@ At minimum, test the following:
 - Correct cropping of obvious black-border cases
 - Safe behavior for images that contain dark content near the edge
 - Behavior when no black border is present
+- In-app animation for cropped and unchanged images, first-image selection order, cancellation, and direct navigation to single or batch result previews
+- Automatic routing for Android share imports
 - Failure handling for invalid inputs
 
 ## Code Change Rules
@@ -182,12 +184,14 @@ Avoid using these terms unless the project actually supports them:
 
 ### Entry Points and Workflow
 
-- The home screen exposes **去除黑边** in the **图片** category. Local image selection accepts up to 100 images per operation.
+- The home screen exposes **去除黑边** in the **图片编辑** category. Local photo picker selection accepts up to 100 images per operation.
 - The independent Android share target `CropBlackBorderShare` accepts `image/*` through `ACTION_SEND` and `ACTION_SEND_MULTIPLE`, including screenshot shares. Share import reads `EXTRA_STREAM` and `ClipData`, deduplicates URIs, and validates the input type.
-- Both local selection and share import start **automatic processing** after successful import. There is no configuration screen or additional start confirmation for this feature.
+- Both local selection and share import start **automatic processing** immediately after successful import. There is no configuration screen or additional start confirmation for this feature.
 - **Batch processing** runs sequentially on the background dispatcher, with visible file progress and cancellation. A failed file does not stop other inputs from being processed.
-- When every input succeeds, processing returns to the home screen with a success message and **查看结果**. The latest results remain available until another workflow starts or the current workflow is reset, so users can open, save, or share them after returning home.
-- Partial or complete processing failures open the result screen with per-file diagnostics. If optional saving to user storage fails, the result screen retains the successful application-specific outputs and offers the existing save retry flow.
+- The local picker requests selection order. The first accepted image supplies the animation, using a preview up to 1280 px on its longest side and the exact crop rectangle from the full-resolution scan. A multicolor highlight travels clockwise from the rectangle’s top left. Only the discarded strips break into fragments. An unchanged image gets the highlight alone.
+- At normal motion settings the animation takes about 1.5 seconds. Longer batches continue to report file progress and allow cancellation. If the first image cannot be decoded, processing continues with the remaining files.
+- After processing and the animation finish, the result screen shows the successful PNG beneath the completion heading, or a mosaic in output order for multiple PNGs. Each file keeps its individual status and open, save, and share actions. Failed inputs retain their diagnostics.
+- Successful share imports return to the home screen with **查看结果**. Processing or user-storage failures open the result screen with per-file details and the existing save retry action.
 
 ### Deterministic Detection
 
@@ -204,7 +208,7 @@ This conservative rule preserves irregular dark content that shares an edge with
 - Each successful input produces a new losslessly encoded PNG, including inputs whose bounds remain unchanged. The original file is not overwritten. Encoding as PNG preserves the decoded pixels; it is not a byte-for-byte copy of the original file.
 - Filenames use `<accepted input index>_<sanitized original stem>_cropped.png`, starting the index at 1 after duplicate URIs and unsupported import types are filtered. Decode failures retain their position in this accepted input order. Sanitizing follows the shared output repository's filename rules, with excessively long stems shortened to at most 70 UTF-16 code units without splitting a supplementary character. This leaves room for the index and suffix within the filesystem's 255-byte filename limit; the index also prevents collisions between repeated names in one batch.
 - Application-specific output goes to `Pictures/Natsuko/CropBlackBorder/<timestamp>/`. The optional user-storage setting also applies: the default destination is `Download/Natsuko/CropBlackBorder/`, or `CropBlackBorder/` beneath an authorized custom directory, with no per-run timestamp directory. The result screen supports opening, sharing, saving, and retrying failed saves. See [Output storage](output_storage.md).
-- Bitmaps are processed one input at a time and released after each file. Detection uses a row buffer rather than duplicating the entire source pixel array. Cancellation checkpoints run during detection and output writing; incomplete output files are removed.
+- Bitmaps are processed one input at a time and released after each file. Detection uses a row buffer rather than duplicating the entire source pixel array. Cancellation during detection, writing, or the animation discards the unpublished files from that run. A run with no successful outputs keeps its diagnostics and removes the empty output directory.
 
 ## Future Extensions
 
