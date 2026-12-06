@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FeatureOrderTest {
+    private val custom = FeatureOrder.default.groupBy(Feature::category).values.flatMap { it.reversed() }
+
     @Test
     fun freshInstallGroupsEveryFeatureOnceByTask() {
         val groups = mapOf(
@@ -45,28 +47,33 @@ class FeatureOrderTest {
     fun partialLegacyOrderPreservesKnownToolsEvenWhenTheyMatchAnOldDefaultPrefix() {
         val saved = listOf(Feature.IMAGE_MERGE, Feature.DOWNLOAD_TWITTER_VIDEO, Feature.IMAGES_TO_PDF)
         assertEquals(
-            saved + FeatureOrder.default.filterNot(saved::contains),
+            FeatureOrder.default.dropLast(2) + listOf(Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES),
             FeatureOrder.restoreLegacy(saved.map(Feature::name)),
         )
     }
 
     @Test
     fun savedOrderSurvivesRoundTripWithoutUsingEnumOrdinals() {
-        val custom = FeatureOrder.default.reversed()
         val ids = custom.map(Feature::name)
         assertEquals(custom, FeatureOrder.restore(ids))
         assertEquals(custom, FeatureOrder.restoreLegacy(ids))
     }
 
     @Test
-    fun unknownAndDuplicateIdsAreDiscardedAndMissingFeaturesAreAppended() {
-        val order = FeatureOrder.restore(listOf("VIDEO_TO_GIF", "removed-feature", "VIDEO_TO_GIF", "IMAGE_MERGE", ""))
-        assertEquals(
-            listOf(Feature.VIDEO_TO_GIF, Feature.IMAGE_MERGE) +
-                FeatureOrder.default.filterNot { it in setOf(Feature.VIDEO_TO_GIF, Feature.IMAGE_MERGE) },
-            order,
+    fun interleavedCustomOrderRestoresWithinCategoriesAndAppendsMissingToolsToTheirCategory() {
+        val ids = listOf(
+            "DOWNLOAD_TWITTER_VIDEO", "COPY_LOCATION", "PDF_TO_IMAGES", "removed-feature", "IMAGE_ADJUSTMENT",
+            "VIDEO_TO_GIF", "DOWNLOAD_TWITTER_IMAGES", "COPY_LOCATION", "", "IMAGE_SPLIT",
         )
-        assertEquals(Feature.entries.size, order.size)
+        val expected = listOf(
+            Feature.COPY_LOCATION, Feature.IMAGE_ADJUSTMENT, Feature.IMAGE_SPLIT,
+            Feature.IMAGE_MERGE, Feature.CROP_BLACK_BORDER, Feature.SENSITIVE_REDACTION,
+            Feature.PDF_TO_IMAGES, Feature.IMAGES_TO_PDF,
+            Feature.VIDEO_TO_GIF,
+            Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES,
+        )
+        assertEquals(expected, FeatureOrder.restore(ids))
+        assertEquals(expected, FeatureOrder.restoreLegacy(ids))
     }
 
     @Test
@@ -75,32 +82,32 @@ class FeatureOrderTest {
     }
 
     @Test
-    fun moveDownAcrossCategoriesShiftsInterveningFeaturesAndLeavesInputUntouched() {
+    fun movesWithinACategoryShiftInterveningFeaturesAndLeaveTheInputUntouched() {
         val original = FeatureOrder.default.toList()
-        val moved = FeatureOrder.move(original, original.first(), original.last())
-        assertEquals(original.drop(1) + original.first(), moved)
+        val moved = FeatureOrder.move(original, Feature.IMAGE_MERGE, Feature.IMAGE_ADJUSTMENT)
+        val expected = listOf(Feature.IMAGE_SPLIT, Feature.IMAGE_ADJUSTMENT, Feature.IMAGE_MERGE) + original.drop(3)
+        assertEquals(expected, moved)
+        assertEquals(original, FeatureOrder.move(moved, Feature.IMAGE_MERGE, Feature.IMAGE_SPLIT))
         assertEquals(FeatureOrder.default, original)
     }
 
     @Test
-    fun moveUpAcrossCategoriesCanPlaceLastFeatureFirst() {
-        val original = FeatureOrder.default
-        assertEquals(
-            listOf(original.last()) + original.dropLast(1),
-            FeatureOrder.move(original, original.last(), original.first()),
-        )
+    fun crossCategoryMovesInEitherDirectionPreserveTheCustomOrder() {
+        for ((before, after) in custom.zipWithNext().filter { (a, b) -> a.category != b.category }) {
+            assertEquals(custom, FeatureOrder.move(custom, before, after))
+            assertEquals(custom, FeatureOrder.move(custom, after, before))
+        }
     }
 
     @Test
     fun moveToSamePositionKeepsCustomOrder() {
-        val custom = FeatureOrder.default.reversed()
         assertEquals(custom, FeatureOrder.move(custom, Feature.IMAGES_TO_PDF, Feature.IMAGES_TO_PDF))
     }
 
     @Test
     fun moveNormalizesIncompleteOrderBeforeResolvingPositions() {
-        val moved = FeatureOrder.move(listOf(Feature.IMAGE_MERGE, Feature.IMAGE_MERGE), Feature.VIDEO_TO_GIF, Feature.IMAGE_MERGE)
-        assertEquals(Feature.VIDEO_TO_GIF, moved.first())
+        val moved = FeatureOrder.move(listOf(Feature.IMAGE_MERGE, Feature.IMAGE_MERGE), Feature.COPY_LOCATION, Feature.IMAGE_MERGE)
+        assertEquals(Feature.COPY_LOCATION, moved.first())
         assertEquals(Feature.entries.toSet(), moved.toSet())
         assertEquals(Feature.entries.size, moved.size)
     }

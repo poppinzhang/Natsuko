@@ -20,6 +20,7 @@ class FeatureOrderPreferencesTest {
     private val context = instrumentation.targetContext
     private val rawPreferences = context.getSharedPreferences("home_features", Context.MODE_PRIVATE)
     private val preferences = FeatureOrderPreferences(context)
+    private val custom = FeatureOrder.default.groupBy(Feature::category).values.flatMap { it.reversed() }
     private var originalOrder: List<Feature> = emptyList()
 
     @Before
@@ -43,43 +44,51 @@ class FeatureOrderPreferencesTest {
 
     @Test
     fun newPreferencesInstanceReadsSavedOrder() {
-        val custom = FeatureOrder.default.reversed()
         preferences.write(custom)
         assertEquals(custom, FeatureOrderPreferences(context).read())
         assertEquals(custom.joinToString(",", prefix = "v2:") { it.name }, rawPreferences.getString("order", null))
     }
 
     @Test
-    fun migratingAnOldDefaultStillAllowsTheUserToRecreateIt() {
+    fun exactOldDefaultResetsOnlyForUnprefixedPreferences() {
         val oldDefault = listOf(
             Feature.IMAGE_MERGE, Feature.DOWNLOAD_TWITTER_VIDEO, Feature.IMAGES_TO_PDF,
             Feature.CROP_BLACK_BORDER, Feature.IMAGE_ADJUSTMENT, Feature.COPY_LOCATION,
             Feature.DOWNLOAD_TWITTER_IMAGES, Feature.IMAGE_SPLIT, Feature.SENSITIVE_REDACTION,
             Feature.PDF_TO_IMAGES, Feature.VIDEO_TO_GIF,
         )
-        assertTrue(rawPreferences.edit().putString("order", oldDefault.joinToString(",") { it.name }).commit())
+        val ids = oldDefault.joinToString(",") { it.name }
+        assertTrue(rawPreferences.edit().putString("order", ids).commit())
         assertEquals(FeatureOrder.default, preferences.read())
-        preferences.write(oldDefault)
-        assertEquals(oldDefault, FeatureOrderPreferences(context).read())
+        assertTrue(rawPreferences.edit().putString("order", "v2:$ids").commit())
+        val expected = oldDefault.sortedBy(Feature::category)
+        assertEquals(expected, FeatureOrderPreferences(context).read())
+        assertEquals(expected, preferences.write(oldDefault))
+        assertEquals(expected, FeatureOrderPreferences(context).read())
         preferences.write(FeatureOrder.default)
         assertFalse(rawPreferences.contains("order"))
     }
 
     @Test
-    fun upgradingRetainsKnownSavedPositionsAndAddsMissingFeatures() {
-        assertTrue(rawPreferences.edit().putString("order", "VIDEO_TO_GIF,deleted,VIDEO_TO_GIF,IMAGE_MERGE").commit())
-        assertEquals(
-            listOf(Feature.VIDEO_TO_GIF, Feature.IMAGE_MERGE) +
-                FeatureOrder.default.filterNot { it in setOf(Feature.VIDEO_TO_GIF, Feature.IMAGE_MERGE) },
-            FeatureOrderPreferences(context).read(),
+    fun incompleteInterleavedPreferencesRetainCustomOrderInEachGroup() {
+        val ids = "PDF_TO_IMAGES,COPY_LOCATION,DOWNLOAD_TWITTER_VIDEO,deleted,COPY_LOCATION,IMAGE_SPLIT"
+        val expected = listOf(
+            Feature.COPY_LOCATION, Feature.IMAGE_SPLIT, Feature.IMAGE_MERGE,
+            Feature.IMAGE_ADJUSTMENT, Feature.CROP_BLACK_BORDER, Feature.SENSITIVE_REDACTION,
+            Feature.PDF_TO_IMAGES, Feature.IMAGES_TO_PDF,
+            Feature.VIDEO_TO_GIF,
+            Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES,
         )
+        for (prefix in listOf("", "v2:")) {
+            assertTrue(rawPreferences.edit().putString("order", prefix + ids).commit())
+            assertEquals(expected, FeatureOrderPreferences(context).read())
+        }
     }
 
     @Test
     fun observerTracksAnotherInstanceUntilUnsubscribed() {
         val observed = mutableListOf<List<Feature>>()
         lateinit var unsubscribe: () -> Unit
-        val custom = FeatureOrder.default.reversed()
         instrumentation.runOnMainSync {
             preferences.write(FeatureOrder.default)
             unsubscribe = preferences.observe(observed::add)

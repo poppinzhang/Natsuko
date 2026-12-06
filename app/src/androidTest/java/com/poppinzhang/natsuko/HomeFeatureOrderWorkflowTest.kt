@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.SemanticsMatcher
@@ -61,7 +63,7 @@ class HomeFeatureOrderWorkflowTest {
     private val firstFeature = FeatureOrder.default.first()
     private val secondFeature = FeatureOrder.default[1]
     private val thirdFeature = FeatureOrder.default[2]
-    private val lastFeature = FeatureOrder.default.last()
+    private val imageFeatures = FeatureOrder.default.filter { it.category == FeatureCategory.IMAGE }
 
     @Before
     fun resetOrder() {
@@ -186,7 +188,7 @@ class HomeFeatureOrderWorkflowTest {
         val target = bounds(tag(thirdFeature)).center - viewport.topLeft
         performHeldDrag(firstFeature, start, target)
 
-        val expected = FeatureOrder.move(afterHorizontalSwap, firstFeature, thirdFeature)
+        val expected = listOf(secondFeature, thirdFeature, firstFeature) + FeatureOrder.default.drop(3)
         assertEquals(expected, FeatureOrderPreferences(context).read())
         assertTrue(openedFeatures.isEmpty())
 
@@ -198,20 +200,26 @@ class HomeFeatureOrderWorkflowTest {
     }
 
     @Test
-    fun droppingAcrossASectionHeaderKeepsTheChosenPositionAfterRelease() {
-        showHome()
-        val moving = Feature.COPY_LOCATION
-        val target = Feature.IMAGES_TO_PDF
-        composeRule.onNodeWithTag("home-list").performScrollToNode(hasTestTag(tag(target)))
+    fun draggingPastAnotherImageOntoAPdfToolRestoresTheSavedOrder() {
+        val expected = swappedFirstTwo()
+        preferences.write(expected)
+        showHome(maxWidth = 400.dp, fontScale = 1f)
+        val moving = Feature.CROP_BLACK_BORDER
+        val target = Feature.PDF_TO_IMAGES
+        val list = composeRule.onNodeWithTag("home-list")
+        list.performScrollToKey(thirdFeature.name)
         val origin = bounds("home-list").topLeft
         performHeldDrag(moving, bounds(tag(moving)).center - origin, bounds(tag(target)).center - origin,
             holdAtEndMillis = 400)
-        val expected = FeatureOrder.move(FeatureOrder.default, moving, target)
-        assertEquals(expected, preferences.read())
+        assertEquals(expected, FeatureOrderPreferences(context).read())
+        assertAbove(moving, target)
+        assertTrue(openedFeatures.isEmpty())
         recreateHome()
-        val position = context.getString(R.string.home_feature_position, expected.indexOf(moving) + 1, expected.size)
-        composeRule.onNodeWithTag("home-list").performScrollToNode(hasTestTag(tag(moving)))
-        assertEquals(position, featureNode(moving).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        list.performScrollToKey(thirdFeature.name)
+        val pdfHeading = bounds("home-section-PDF")
+        assertAbove(moving, Feature.COPY_LOCATION)
+        assertTrue(bounds(tag(Feature.COPY_LOCATION)).bottom <= pdfHeading.top)
+        assertTrue(pdfHeading.bottom <= bounds(tag(target)).top)
     }
 
     @Test
@@ -227,12 +235,27 @@ class HomeFeatureOrderWorkflowTest {
     }
 
     @Test
-    fun accessibilityMovesPersistAndRespectFirstAndLastBoundaries() {
+    fun accessibilityMovesPersistAndRespectEachCategoryBoundary() {
         showHome()
         val earlier = context.getString(R.string.main_move_earlier)
         val later = context.getString(R.string.main_move_later)
-        assertEquals(listOf(later), actionLabels(firstFeature))
+        val list = composeRule.onNodeWithTag("home-list")
+        for (group in FeatureOrder.default.groupBy(Feature::category).values) {
+            for ((index, feature) in group.withIndex()) {
+                list.performScrollToNode(hasTestTag(tag(feature)))
+                val expected = buildList {
+                    if (index > 0) add(earlier)
+                    if (index < group.lastIndex) add(later)
+                }
+                assertEquals(feature.name, expected, actionLabels(feature))
+                assertEquals(
+                    context.getString(R.string.home_feature_position, index + 1, group.size),
+                    featureNode(feature).fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+                )
+            }
+        }
 
+        list.performScrollToNode(hasTestTag(tag(firstFeature)))
         performMove(firstFeature, later)
         assertEquals(swappedFirstTwo(), preferences.read())
         recreateHome()
@@ -241,45 +264,43 @@ class HomeFeatureOrderWorkflowTest {
 
         performMove(firstFeature, earlier)
         assertEquals(FeatureOrder.default, preferences.read())
-        composeRule.onNodeWithTag("home-list").performScrollToNode(hasTestTag(tag(lastFeature)))
-        assertEquals(listOf(earlier), actionLabels(lastFeature))
         assertTrue(openedFeatures.isEmpty())
     }
 
     @Test
-    fun holdingDraggedCardAtBottomScrollsAcrossCategoriesToTheEnd() {
-        showHome(maxHeight = 420.dp)
+    fun holdingAtTheBottomEdgeReachesTheEndOfTheImageCategory() {
+        showHome(maxHeight = 320.dp, maxWidth = 260.dp, fontScale = 1f)
         val viewport = bounds("home-list")
         val start = bounds(tag(firstFeature)).center - viewport.topLeft
         val edge = Offset(start.x, viewport.height - 4f)
         // Keep the finger still at the edge: scrolling must continue without new move events.
         performHeldDrag(firstFeature, start, edge, holdAtEndMillis = 6_000)
 
-        val expected = FeatureOrder.default.drop(1) + firstFeature
+        val expected = imageFeatures.drop(1) + firstFeature + FeatureOrder.default.drop(imageFeatures.size)
         assertEquals(expected, preferences.read())
         assertTrue(openedFeatures.isEmpty())
         recreateHome()
-        assertLeftOf(secondFeature, thirdFeature)
         composeRule.onNodeWithTag("home-list").performScrollToNode(hasTestTag(tag(firstFeature)))
-        assertFalse(actionLabels(firstFeature).contains(context.getString(R.string.main_move_later)))
+        assertEquals(listOf(context.getString(R.string.main_move_earlier)), actionLabels(firstFeature))
     }
 
     @Test
-    fun holdingDraggedCardAtTopScrollsAcrossCategoriesToTheBeginning() {
-        showHome(maxHeight = 420.dp)
-        composeRule.onNodeWithTag("home-list").performScrollToNode(hasTestTag(tag(lastFeature)))
+    fun holdingAtTheTopEdgeReachesTheBeginningOfTheImageCategory() {
+        showHome(maxHeight = 320.dp, maxWidth = 260.dp, fontScale = 1f)
+        val lastImage = imageFeatures.last()
+        composeRule.onNodeWithTag("home-list").performScrollToNode(hasTestTag(tag(lastImage)))
         val viewport = bounds("home-list")
-        val start = bounds(tag(lastFeature)).center - viewport.topLeft
+        val start = bounds(tag(lastImage)).center - viewport.topLeft
         val edge = Offset(start.x, 4f)
         // This also checks that top content padding does not prevent edge scrolling.
-        performHeldDrag(lastFeature, start, edge, holdAtEndMillis = 6_000)
+        performHeldDrag(lastImage, start, edge, holdAtEndMillis = 6_000)
 
-        val expected = listOf(lastFeature) + FeatureOrder.default.dropLast(1)
+        val expected = listOf(lastImage) + FeatureOrder.default.filterNot { it == lastImage }
         assertEquals(expected, preferences.read())
         assertTrue(openedFeatures.isEmpty())
         recreateHome()
-        assertAbove(lastFeature, firstFeature)
-        assertFalse(actionLabels(lastFeature).contains(context.getString(R.string.main_move_earlier)))
+        assertAbove(lastImage, firstFeature)
+        assertEquals(listOf(context.getString(R.string.main_move_later)), actionLabels(lastImage))
     }
 
     private fun showHome(maxHeight: Dp? = null, maxWidth: Dp = Dp.Infinity, fontScale: Float? = null) {
@@ -327,6 +348,7 @@ class HomeFeatureOrderWorkflowTest {
         holdAtEndMillis: Long = 0,
         cancelGesture: Boolean = false,
     ) {
+        val position = featureNode(feature).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         composeRule.mainClock.autoAdvance = false
         var pointerDown = false
         try {
@@ -334,11 +356,6 @@ class HomeFeatureOrderWorkflowTest {
             composeRule.onNodeWithTag("home-list").performTouchInput { down(start) }
             pointerDown = true
             composeRule.mainClock.advanceTimeBy(1_000)
-            val position = context.getString(
-                R.string.home_feature_position,
-                preferences.read().indexOf(feature) + 1,
-                FeatureOrder.default.size,
-            )
             assertEquals(
                 "The long press must activate dragging before movement begins",
                 context.getString(R.string.home_feature_dragging, position),
@@ -371,7 +388,7 @@ class HomeFeatureOrderWorkflowTest {
     }
 
     private fun actionLabels(feature: Feature) = featureNode(feature).fetchSemanticsNode()
-        .config[SemanticsActions.CustomActions].map { it.label }
+        .config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
 
     private fun assertLeftOf(first: Feature, second: Feature) {
         val firstBounds = bounds(tag(first))

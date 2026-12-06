@@ -22,13 +22,6 @@ internal data class HomeCategoryPalette(
     val badgeContainer: Color,
 )
 
-internal data class HomeCategorySection(
-    val category: FeatureCategory,
-    val features: List<Feature>,
-    val key: String,
-    val isRepeatedCategory: Boolean,
-)
-
 internal fun ColorScheme.homeSurfacePalette(): HomeSurfacePalette {
     val isDark = surface.luminance() < 0.5f
     return if (isDark) {
@@ -96,40 +89,4 @@ internal fun homeFeatureTestTag(feature: Feature): String = when (feature) {
     Feature.IMAGE_ADJUSTMENT -> "home-image-adjustment"
     Feature.COPY_LOCATION -> "home-copy-location"
     else -> "home-feature-${feature.name}"
-}
-
-/**
- * Partition the saved global order into contiguous category runs without reordering the user's
- * priorities. Default and within-category orders produce one section per category; cross-category
- * drags keep the promoted tool at its chosen position under its own labeled run header.
- */
-internal fun buildHomeCategorySections(order: List<Feature>): List<HomeCategorySection> {
-    if (order.isEmpty()) return emptyList()
-    val sections = mutableListOf<HomeCategorySection>()
-    val seenCounts = mutableMapOf<FeatureCategory, Int>()
-    var currentCategory = order.first().category
-    var currentFeatures = mutableListOf<Feature>()
-
-    fun flush() {
-        val occurrence = seenCounts.getOrDefault(currentCategory, 0)
-        seenCounts[currentCategory] = occurrence + 1
-        sections += HomeCategorySection(
-            category = currentCategory,
-            features = currentFeatures,
-            key = "section-${currentCategory.name}-$occurrence",
-            isRepeatedCategory = occurrence > 0,
-        )
-    }
-
-    for (feature in order) {
-        if (feature.category != currentCategory) {
-            flush()
-            currentCategory = feature.category
-            currentFeatures = mutableListOf(feature)
-        } else {
-            currentFeatures += feature
-        }
-    }
-    flush()
-    return sections
 }

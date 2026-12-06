@@ -125,7 +125,7 @@ internal fun HomeScreen(
         onDispose { unsubscribe() }
     }
 
-    val sections = remember(reorder.order) { buildHomeCategorySections(reorder.order) }
+    val featuresByCategory = remember(reorder.order) { reorder.order.groupBy(Feature::category) }
 
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -250,36 +250,29 @@ internal fun HomeScreen(
                     }
                 }
 
-                var sectionOffset = 0
-                sections.forEachIndexed { sectionIndex, section ->
-                    val baseIndex = sectionOffset
-                    sectionOffset += section.features.size
+                FeatureCategory.entries.forEachIndexed { sectionIndex, category ->
+                    val features = featuresByCategory.getValue(category)
                     item(
-                        key = section.key,
+                        key = "section-${category.name}",
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
                         HomeSectionHeader(
-                            category = section.category,
-                            sectionTag = if (section.isRepeatedCategory) "home-${section.key}" else "home-section-${section.category.name}",
+                            category = category,
                             isFirstSection = sectionIndex == 0,
                             surfacePalette = surfacePalette,
-                            modifier = Modifier.animateItem(
-                                placementSpec = spring(dampingRatio = 0.85f, stiffness = 520f),
-                            ),
                         )
                     }
                     itemsIndexed(
-                        items = section.features,
+                        items = features,
                         key = { _, feature -> feature.name },
-                        span = if (section.features.size == 1) {
+                        span = if (features.size == 1) {
                             { _, _ -> GridItemSpan(maxLineSpan) }
                         } else null,
                     ) { localIndex, feature ->
-                        val globalIndex = baseIndex + localIndex
                         HomeGridFeatureSlot(
                             feature = feature,
-                            index = globalIndex,
-                            totalCount = reorder.order.size,
+                            index = localIndex,
+                            totalCount = features.size,
                             reorder = reorder,
                             minHeight = uniformCardHeight,
                             surfacePalette = surfacePalette,
@@ -503,15 +496,13 @@ private fun HomeSuccessBanner(
 @Composable
 private fun HomeSectionHeader(
     category: FeatureCategory,
-    sectionTag: String,
     isFirstSection: Boolean,
     surfacePalette: HomeSurfacePalette,
-    modifier: Modifier = Modifier,
 ) {
     val accent = category.homePalette(surfacePalette).accent
     Row(
-        modifier.fillMaxWidth().padding(top = if (isFirstSection) 8.dp else 14.dp, bottom = 2.dp)
-            .semantics(mergeDescendants = true) { heading() }.testTag(sectionTag),
+        Modifier.fillMaxWidth().padding(top = if (isFirstSection) 8.dp else 14.dp, bottom = 2.dp)
+            .semantics(mergeDescendants = true) { heading() }.testTag("home-section-${category.name}"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

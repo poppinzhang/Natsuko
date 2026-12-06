@@ -1,12 +1,14 @@
 package com.poppinzhang.natsuko.ui
 
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
 import com.poppinzhang.natsuko.model.Feature
 import com.poppinzhang.natsuko.model.FeatureOrder
 
@@ -22,143 +24,128 @@ internal class HomeFeatureReorderState(
     var draggedFeature by mutableStateOf<Feature?>(null)
         private set
     private var originalOrder = initialOrder
-    private var draggedLeft by mutableFloatStateOf(0f)
-    private var draggedTop by mutableFloatStateOf(0f)
-    private var draggedWidth = 0
-    private var draggedHeight = 0
-    private var pointerX = 0f
-    private var pointerY = 0f
-    private var awaitingLayoutOrder: List<String>? = null
+    private var pointer = Offset.Zero
+    private var grabOffset = Offset.Zero
+    private var draggedSize = IntSize.Zero
+    private var draggedOrigin by mutableStateOf<Offset?>(null)
+    private var groupByKey = emptyMap<String, Feature>()
+    private var awaitingLayout = false
 
     fun updateSavedOrder(saved: List<Feature>) {
         if (saved != originalOrder) {
             draggedFeature = null
-            awaitingLayoutOrder = null
             order = saved
             originalOrder = saved
         }
     }
 
     fun start(position: Offset, leftContentPaddingPx: Float): Boolean {
-        val localX = position.x - leftContentPaddingPx
-        val localY = position.y - gridState.layoutInfo.beforeContentPadding
-        val item = gridState.layoutInfo.visibleItemsInfo.firstOrNull { candidate ->
-            localX >= candidate.offset.x && localX < candidate.offset.x + candidate.size.width &&
-                localY >= candidate.offset.y && localY < candidate.offset.y + candidate.size.height
-        } ?: return false
+        pointer = position - Offset(leftContentPaddingPx, gridState.layoutInfo.beforeContentPadding.toFloat())
+        val item = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.contains(pointer) } ?: return false
         val feature = order.firstOrNull { it.name == item.key } ?: return false
+        groupByKey = order.filter { it.category == feature.category }.associateBy(Feature::name)
+        if (groupByKey.size < 2) return false
         originalOrder = order
-        awaitingLayoutOrder = null
-        draggedLeft = item.offset.x.toFloat()
-        draggedTop = item.offset.y.toFloat()
-        draggedWidth = item.size.width
-        draggedHeight = item.size.height
-        pointerX = localX
-        pointerY = localY
+        awaitingLayout = false
+        val origin = Offset(item.offset.x.toFloat(), item.offset.y.toFloat())
+        grabOffset = pointer - origin
+        draggedOrigin = origin
+        draggedSize = item.size
         draggedFeature = feature
         return true
     }
 
     fun dragBy(delta: Offset) {
         if (draggedFeature == null) return
-        pointerX += delta.x
-        pointerY += delta.y
-        draggedLeft += delta.x
-        draggedTop += delta.y
+        pointer += delta
         moveIfNeeded()
     }
 
     fun translationFor(feature: Feature): Offset {
         if (draggedFeature != feature) return Offset.Zero
+        val origin = draggedOrigin ?: return Offset.Zero
         val item = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == feature.name } ?: return Offset.Zero
-        return Offset(draggedLeft - item.offset.x, draggedTop - item.offset.y)
+        return Offset(origin.x - item.offset.x, origin.y - item.offset.y)
+    }
+
+    private fun visibleGroupItems() = gridState.layoutInfo.visibleItemsInfo.filter { it.key in groupByKey }
+
+    private fun groupBounds(items: List<LazyGridItemInfo>): Rect {
+        // A group can extend beyond the viewport. Its true edges become known when its end rows appear.
+        val first = order.first { it.name in groupByKey }
+        val last = order.last { it.name in groupByKey }
+        // Use row geometry even when the previous order is still laid out.
+        return Rect(
+            left = items.minOf { it.offset.x }.toFloat(),
+            top = if (items.any { it.key == first.name }) items.minOf { it.offset.y }.toFloat() else Float.NEGATIVE_INFINITY,
+            right = items.maxOf { it.offset.x + it.size.width }.toFloat(),
+            bottom = if (items.any { it.key == last.name }) {
+                items.maxOf { it.offset.y + it.size.height }.toFloat()
+            } else Float.POSITIVE_INFINITY,
+        )
     }
 
     suspend fun scrollAndMove(edgeSize: Float, maxDistance: Float) {
         if (draggedFeature == null) return
+        val items = visibleGroupItems()
+        if (items.isEmpty()) {
+            cancel()
+            return
+        }
+        val bounds = groupBounds(items)
         val layout = gridState.layoutInfo
-        // Use the same content-relative viewport coordinates as the dragged card.
         val top = layout.viewportStartOffset
         val bottom = layout.viewportEndOffset
-        val fraction = when {
-            pointerY < top + edgeSize -> -((top + edgeSize - pointerY) / edgeSize).coerceIn(0f, 1f)
-            pointerY > bottom - edgeSize -> ((pointerY - bottom + edgeSize) / edgeSize).coerceIn(0f, 1f)
-            else -> 0f
+        if (bounds.contains(pointer)) {
+            val distance = when {
+                pointer.y < top + edgeSize -> -((top + edgeSize - pointer.y) / edgeSize).coerceAtMost(1f) * maxDistance
+                pointer.y > bottom - edgeSize -> ((pointer.y - bottom + edgeSize) / edgeSize).coerceAtMost(1f) * maxDistance
+                else -> 0f
+            }.coerceIn((bounds.top - top).coerceAtMost(0f), (bounds.bottom - bottom).coerceAtLeast(0f))
+            if (distance != 0f) gridState.scrollBy(distance)
         }
-        if (fraction != 0f) gridState.scrollBy(fraction * maxDistance)
         moveIfNeeded()
     }
 
     private fun moveIfNeeded() {
         val feature = draggedFeature ?: return
-        val featureKeys = order.mapTo(HashSet(order.size), Feature::name)
-        val featureItems = gridState.layoutInfo.visibleItemsInfo.filter { it.key in featureKeys }
-        if (featureItems.isEmpty()) return
-
-        val pendingOrder = awaitingLayoutOrder
-        if (pendingOrder != null) {
-            // Wait for the previous move to be laid out, independent of dynamic section headers.
-            val visibleKeys = featureItems.sortedBy { it.index }.mapNotNull { it.key as? String }
-            val expectedVisibleKeys = pendingOrder.filter { it in visibleKeys }
-            if (visibleKeys != expectedVisibleKeys) return
-            awaitingLayoutOrder = null
-        }
-
-        val centerX = draggedLeft + draggedWidth / 2f
-        val centerY = draggedTop + draggedHeight / 2f
-        val minX = featureItems.minOf { it.offset.x }.toFloat()
-        val maxX = featureItems.maxOf { it.offset.x + it.size.width - 1 }.toFloat()
-        val hitX = centerX.coerceIn(minX, maxX)
-
-        val targetItem = featureItems.firstOrNull { candidate ->
-            hitX >= candidate.offset.x && hitX < candidate.offset.x + candidate.size.width &&
-                centerY >= candidate.offset.y && centerY < candidate.offset.y + candidate.size.height
-        }
-        if (targetItem != null) {
-            if (targetItem.key == feature.name) return
-            val target = order.firstOrNull { it.name == targetItem.key } ?: return
-            move(feature, target, waitForLayout = true)
+        val items = visibleGroupItems()
+        val bounds = if (items.isEmpty()) null else groupBounds(items)
+        if (bounds == null || !bounds.contains(pointer)) {
+            // Leaving the group withdraws the preview. The same gesture can still re-enter it.
+            draggedOrigin = null
+            if (order != originalOrder) updateOrder(originalOrder, waitForLayout = true)
             return
         }
+        val origin = pointer - grabOffset
+        draggedOrigin = Offset(
+            origin.x.coerceIn(bounds.left, (bounds.right - draggedSize.width).coerceAtLeast(bounds.left)),
+            origin.y.coerceIn(bounds.top, (bounds.bottom - draggedSize.height).coerceAtLeast(bounds.top)),
+        )
 
-        val firstVisible = featureItems.minBy { it.index }
-        val firstFeature = order.first()
-        if (firstVisible.key == firstFeature.name &&
-            (pointerY < firstVisible.offset.y || centerY < firstVisible.offset.y)
-        ) {
-            if (feature != firstFeature) {
-                move(feature, firstFeature, waitForLayout = true)
-            }
-            return
+        if (awaitingLayout) {
+            val visible = items.sortedBy { it.index }.map { it.key }
+            if (order.filter { it.name in visible }.map(Feature::name) != visible) return
+            awaitingLayout = false
         }
-
-        val lastVisible = featureItems.maxBy { it.index }
-        val lastFeature = order.last()
-        val lastBottom = lastVisible.offset.y + lastVisible.size.height
-        val pastLastRow = pointerY > lastBottom || centerY > lastBottom
-        val rightOfIncompleteLastRow = centerY >= lastVisible.offset.y &&
-            hitX > lastVisible.offset.x + lastVisible.size.width
-        if (lastVisible.key == lastFeature.name && (pastLastRow || rightOfIncompleteLastRow)) {
-            if (feature != lastFeature) {
-                move(feature, lastFeature, waitForLayout = true)
-            }
+        val targetItem = items.firstOrNull { it.contains(pointer) } ?: return
+        val target = groupByKey[targetItem.key] ?: return
+        if (target != feature) {
+            updateOrder(FeatureOrder.move(order, feature, target), waitForLayout = true)
+            onReordered()
         }
     }
 
-    private fun move(feature: Feature, target: Feature, waitForLayout: Boolean) {
-        val updated = FeatureOrder.move(order, feature, target)
-        if (updated == order) return
-        // Keep viewport position by index; automatic key anchoring would otherwise follow the dragged item.
+    private fun updateOrder(updated: List<Feature>, waitForLayout: Boolean) {
+        // Keep the viewport still if the first visible card changes position.
         gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
-        awaitingLayoutOrder = if (waitForLayout) updated.map(Feature::name) else null
+        awaitingLayout = waitForLayout
         order = updated
-        if (waitForLayout) onReordered()
     }
 
     fun finish() {
         if (draggedFeature == null) return
         draggedFeature = null
-        awaitingLayoutOrder = null
         if (order != originalOrder) save(order)
         originalOrder = order
     }
@@ -166,7 +153,6 @@ internal class HomeFeatureReorderState(
     fun cancel() {
         if (draggedFeature == null) return
         draggedFeature = null
-        awaitingLayoutOrder = null
         order = originalOrder
     }
 
@@ -175,9 +161,14 @@ internal class HomeFeatureReorderState(
         val index = order.indexOf(feature)
         if (index < 0) return false
         val target = order.getOrNull(index + delta) ?: return false
-        move(feature, target, waitForLayout = false)
+        if (feature == target || feature.category != target.category) return false
+        updateOrder(FeatureOrder.move(order, feature, target), waitForLayout = false)
         save(order)
         originalOrder = order
         return true
     }
 }
+
+private fun LazyGridItemInfo.contains(position: Offset): Boolean =
+    position.x >= offset.x && position.x < offset.x + size.width &&
+        position.y >= offset.y && position.y < offset.y + size.height

@@ -131,7 +131,7 @@ Read the relevant feature document before changing behavior. Keep parameter limi
 | Ordered batch Twitter image extraction, original-quality URL rewriting, image validation, and chaining to Image Merge | [Download Twitter images](docs/download_twitter_images.md) |
 | Source GPS validation, metadata formats, conflict decisions, and same-format output copies | [Copy image location](docs/copy_location.md) |
 | App-specific output, user-directory saving, permissions, and per-file retries | [Output storage](docs/output_storage.md) |
-| Persistent feature ordering, cross-category dragging, and TalkBack actions | [Home feature order](docs/home_feature_order.md) |
+| Fixed four-category layout, persistent within-category ordering, and TalkBack actions | [Home feature order](docs/home_feature_order.md) |
 | Simplified Chinese, Traditional Chinese, Korean, Japanese, English, and system-language fallback | [Internationalization](docs/i18n.md) |
 | Persistent system/light/dark mode, including share import | [Appearance](docs/appearance.md) |
 | Manual update check against GitHub Releases, download verification, and installation through Android's package installer | [App update](docs/app_update.md) |
