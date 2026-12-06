@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_copy_location">画像の位置情報をコピー</string>
-    <string name="feature_copy_location_description">GPS座標と地名を複数の画像にコピー</string>
     <string name="share_copy_location">画像の位置情報をコピー · Natsuko</string>
     <string name="location_source_title">1. コピー元の画像を選択</string>
     <string name="location_source_hint">有効なGPS座標を含む画像を位置情報のコピー元として選択してください。</string>

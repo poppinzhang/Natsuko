@@ -12,7 +12,6 @@
     <string name="share_image_split">图片分割 · Natsuko</string>
     <string name="feature_sensitive_redaction">敏感信息打码</string>
     <string name="share_sensitive_redaction">敏感信息打码 · Natsuko</string>
-    <string name="feature_sensitive_redaction_description">在设备上识别敏感信息，检查后用黑块遮盖所选区域</string>
     <string name="redaction_choose_title">选择要打码的图片</string>
     <string name="redaction_loading">正在打开图片…</string>
     <string name="redaction_recognizing">正在设备上识别敏感信息…</string>

@@ -7,11 +7,12 @@
     <string name="main_saved_app_directory">Saved to the app folder</string>
     <string name="main_view_results">View results</string>
     <string name="main_images">Images</string>
-    <string name="main_documents">Documents</string>
     <string name="main_video_animation">Videos &amp; GIFs</string>
-    <string name="main_storage_hint">Enable automatic saving to your storage folder in Settings.</string>
+    <string name="home_category_image">Image editing</string>
+    <string name="home_category_pdf">PDF</string>
+    <string name="home_category_video">Video</string>
+    <string name="home_category_download">X downloads</string>
     <string name="main_about">About</string>
-    <string name="main_tagline">Give images, documents, and GIFs a fresh start.</string>
     <string name="main_back">Back</string>
     <string name="main_start_processing">Start processing</string>
     <string name="main_merge_reorder_hint">Tap to select an image. Touch and hold to drag it into order.</string>
@@ -101,19 +102,12 @@
     <string name="main_share_chooser">Share Natsuko results</string>
     <string name="main_clipboard_label">Natsuko output</string>
     <string name="feature_crop_black_border">Remove black borders</string>
-    <string name="feature_crop_black_border_description">Automatically crop black borders from images in batches</string>
     <string name="feature_image_merge">Merge images</string>
-    <string name="feature_image_merge_description">Combine images horizontally, vertically, or in a grid</string>
     <string name="feature_images_to_pdf">Images to PDF</string>
-    <string name="feature_images_to_pdf_description">Combine images into one PDF or create one per image</string>
     <string name="feature_pdf_to_images">PDF to images</string>
-    <string name="feature_pdf_to_images_description">Export every page in batches</string>
     <string name="feature_video_to_gif">Video to GIF</string>
-    <string name="feature_video_to_gif_description">Adjust frame rate, sampling, and dimensions</string>
     <string name="feature_download_twitter_video">Download Twitter videos (GIFs)</string>
-    <string name="feature_download_twitter_video_description">Download videos and GIFs from X / Twitter post links</string>
     <string name="feature_download_twitter_images">Download Twitter images</string>
-    <string name="feature_download_twitter_images_description">Batch download all images in order from X / Twitter post links</string>
     <plurals name="main_images_added">
         <item quantity="one">%1$d image added</item>
         <item quantity="other">%1$d images added</item>
@@ -178,5 +172,4 @@
     <string name="main_color_blue">Light blue</string>
     <string name="main_color_pink">Light pink</string>
     <string name="feature_image_adjustment">Adjust image</string>
-    <string name="feature_image_adjustment_description">Crop, straighten, rotate, mirror, resize, and convert formats</string>
 </resources>

@@ -120,7 +120,8 @@ class TwitterDownloadWorkflowTest {
         val viewModel = newViewModel()
         composeRule.setContent { NatsukoTheme { NatsukoApp(viewModel) } }
 
-        composeRule.onNodeWithTag("home-download-twitter").performScrollTo().performClick()
+        composeRule.onNodeWithTag("home-list").performScrollToNode(hasTestTag("home-download-twitter"))
+        composeRule.onNodeWithTag("home-download-twitter").performClick()
 
         assertEquals(AppScreen.TWITTER_DOWNLOAD, viewModel.state.value.screen)
         composeRule.onNodeWithTag("twitter-link-input").assertIsDisplayed()

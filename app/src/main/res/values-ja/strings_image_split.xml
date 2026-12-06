@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_image_split">画像を分割</string>
-    <string name="feature_image_split_description">1枚の画像を横または縦に2〜20分割し、自由調整と配置プレビューに対応</string>
     <string name="split_choose_title">分割する画像を選択</string>
     <plurals name="split_choose_hint">
         <item quantity="other">画像分割は一度に1枚のみ処理します。共有された%1$d枚の画像から1枚を選択してください。</item>

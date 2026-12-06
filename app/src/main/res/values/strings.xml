@@ -12,7 +12,6 @@
     <string name="share_image_split">Split image · Natsuko</string>
     <string name="feature_sensitive_redaction">Redact sensitive info</string>
     <string name="share_sensitive_redaction">Redact sensitive info · Natsuko</string>
-    <string name="feature_sensitive_redaction_description">Detect sensitive information on this device and review which areas to black out</string>
     <string name="redaction_choose_title">Choose an image to redact</string>
     <string name="redaction_loading">Opening image…</string>
     <string name="redaction_recognizing">Looking for sensitive information on this device…</string>

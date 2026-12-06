@@ -12,7 +12,6 @@
     <string name="share_image_split">画像を分割 · Natsuko</string>
     <string name="feature_sensitive_redaction">機密情報を黒塗り</string>
     <string name="share_sensitive_redaction">機密情報を黒塗り · Natsuko</string>
-    <string name="feature_sensitive_redaction_description">端末上で機密情報を検出し、確認した範囲を黒く塗りつぶします</string>
     <string name="redaction_choose_title">黒塗りする画像を選択</string>
     <string name="redaction_loading">画像を開いています…</string>
     <string name="redaction_recognizing">端末上で機密情報を検出しています…</string>

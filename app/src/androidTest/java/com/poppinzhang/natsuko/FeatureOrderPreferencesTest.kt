@@ -8,6 +8,7 @@ import com.poppinzhang.natsuko.model.Feature
 import com.poppinzhang.natsuko.model.FeatureOrder
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -45,7 +46,23 @@ class FeatureOrderPreferencesTest {
         val custom = FeatureOrder.default.reversed()
         preferences.write(custom)
         assertEquals(custom, FeatureOrderPreferences(context).read())
-        assertEquals(custom.map(Feature::name), rawPreferences.getString("order", null)?.split(','))
+        assertEquals(custom.joinToString(",", prefix = "v2:") { it.name }, rawPreferences.getString("order", null))
+    }
+
+    @Test
+    fun migratingAnOldDefaultStillAllowsTheUserToRecreateIt() {
+        val oldDefault = listOf(
+            Feature.IMAGE_MERGE, Feature.DOWNLOAD_TWITTER_VIDEO, Feature.IMAGES_TO_PDF,
+            Feature.CROP_BLACK_BORDER, Feature.IMAGE_ADJUSTMENT, Feature.COPY_LOCATION,
+            Feature.DOWNLOAD_TWITTER_IMAGES, Feature.IMAGE_SPLIT, Feature.SENSITIVE_REDACTION,
+            Feature.PDF_TO_IMAGES, Feature.VIDEO_TO_GIF,
+        )
+        assertTrue(rawPreferences.edit().putString("order", oldDefault.joinToString(",") { it.name }).commit())
+        assertEquals(FeatureOrder.default, preferences.read())
+        preferences.write(oldDefault)
+        assertEquals(oldDefault, FeatureOrderPreferences(context).read())
+        preferences.write(FeatureOrder.default)
+        assertFalse(rawPreferences.contains("order"))
     }
 
     @Test

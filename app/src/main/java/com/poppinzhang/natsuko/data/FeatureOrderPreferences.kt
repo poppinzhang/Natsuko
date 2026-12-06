@@ -15,13 +15,24 @@ class FeatureOrderPreferences(context: Context) {
         } catch (_: ClassCastException) {
             null
         }
-        return FeatureOrder.restore(saved?.split(',').orEmpty())
+        if (saved == null) return FeatureOrder.default
+        return if (saved.startsWith(ORDER_PREFIX)) {
+            FeatureOrder.restore(saved.removePrefix(ORDER_PREFIX).split(','))
+        } else {
+            FeatureOrder.restoreLegacy(saved.split(','))
+        }
     }
 
     fun write(order: List<Feature>): List<Feature> {
         val normalized = FeatureOrder.restore(order.map(Feature::name))
-        // Enum names are stable IDs, with no dependency on locale or enum ordinal.
-        preferences.edit { putString("order", normalized.joinToString(",") { it.name }) }
+        // Clearing the default lets a later upgrade apply its own default.
+        preferences.edit {
+            if (normalized == FeatureOrder.default) {
+                remove("order")
+            } else {
+                putString("order", normalized.joinToString(",", prefix = ORDER_PREFIX) { it.name })
+            }
+        }
         return normalized
     }
 
@@ -34,3 +45,6 @@ class FeatureOrderPreferences(context: Context) {
         return { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 }
+
+// A user can recreate an old default deliberately after upgrading.
+private const val ORDER_PREFIX = "v2:"

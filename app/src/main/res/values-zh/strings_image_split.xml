@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_image_split">图片分割</string>
-    <string name="feature_image_split_description">横向或纵向将单张图片切分为 2–20 份，支持自由调整与效果预览</string>
     <string name="split_choose_title">选择要分割的图片</string>
     <plurals name="split_choose_hint">
         <item quantity="other">图片分割一次仅处理一张图片，请从分享的 %1$d 张图片中选择一张。</item>

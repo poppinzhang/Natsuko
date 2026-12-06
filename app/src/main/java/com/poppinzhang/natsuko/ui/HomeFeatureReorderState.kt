@@ -15,6 +15,7 @@ internal class HomeFeatureReorderState(
     private val gridState: LazyGridState,
     initialOrder: List<Feature>,
     private val save: (List<Feature>) -> Unit,
+    private val onReordered: () -> Unit,
 ) {
     var order by mutableStateOf(initialOrder)
         private set
@@ -27,12 +28,12 @@ internal class HomeFeatureReorderState(
     private var draggedHeight = 0
     private var pointerX = 0f
     private var pointerY = 0f
-    private var awaitingItemIndex: Int? = null
+    private var awaitingLayoutOrder: List<String>? = null
 
     fun updateSavedOrder(saved: List<Feature>) {
         if (saved != originalOrder) {
             draggedFeature = null
-            awaitingItemIndex = null
+            awaitingLayoutOrder = null
             order = saved
             originalOrder = saved
         }
@@ -47,7 +48,7 @@ internal class HomeFeatureReorderState(
         } ?: return false
         val feature = order.firstOrNull { it.name == item.key } ?: return false
         originalOrder = order
-        awaitingItemIndex = null
+        awaitingLayoutOrder = null
         draggedLeft = item.offset.x.toFloat()
         draggedTop = item.offset.y.toFloat()
         draggedWidth = item.size.width
@@ -94,11 +95,13 @@ internal class HomeFeatureReorderState(
         val featureItems = gridState.layoutInfo.visibleItemsInfo.filter { it.key in featureKeys }
         if (featureItems.isEmpty()) return
 
-        val item = featureItems.firstOrNull { it.key == feature.name }
-        if (awaitingItemIndex != null) {
-            // Wait for the previous move to be laid out before considering another move.
-            if (item != null && item.index != awaitingItemIndex) return
-            awaitingItemIndex = null
+        val pendingOrder = awaitingLayoutOrder
+        if (pendingOrder != null) {
+            // Wait for the previous move to be laid out, independent of dynamic section headers.
+            val visibleKeys = featureItems.sortedBy { it.index }.mapNotNull { it.key as? String }
+            val expectedVisibleKeys = pendingOrder.filter { it in visibleKeys }
+            if (visibleKeys != expectedVisibleKeys) return
+            awaitingLayoutOrder = null
         }
 
         val centerX = draggedLeft + draggedWidth / 2f
@@ -114,43 +117,48 @@ internal class HomeFeatureReorderState(
         if (targetItem != null) {
             if (targetItem.key == feature.name) return
             val target = order.firstOrNull { it.name == targetItem.key } ?: return
-            move(feature, target, expectedGridIndex = targetItem.index)
+            move(feature, target, waitForLayout = true)
             return
         }
 
         val firstVisible = featureItems.minBy { it.index }
-        if (firstVisible.key == order.first().name &&
+        val firstFeature = order.first()
+        if (firstVisible.key == firstFeature.name &&
             (pointerY < firstVisible.offset.y || centerY < firstVisible.offset.y)
         ) {
-            if (feature != order.first()) {
-                move(feature, order.first(), expectedGridIndex = firstVisible.index)
+            if (feature != firstFeature) {
+                move(feature, firstFeature, waitForLayout = true)
             }
             return
         }
 
         val lastVisible = featureItems.maxBy { it.index }
+        val lastFeature = order.last()
         val lastBottom = lastVisible.offset.y + lastVisible.size.height
         val pastLastRow = pointerY > lastBottom || centerY > lastBottom
         val rightOfIncompleteLastRow = centerY >= lastVisible.offset.y &&
             hitX > lastVisible.offset.x + lastVisible.size.width
-        if (lastVisible.key == order.last().name && (pastLastRow || rightOfIncompleteLastRow)) {
-            if (feature != order.last()) {
-                move(feature, order.last(), expectedGridIndex = lastVisible.index)
+        if (lastVisible.key == lastFeature.name && (pastLastRow || rightOfIncompleteLastRow)) {
+            if (feature != lastFeature) {
+                move(feature, lastFeature, waitForLayout = true)
             }
         }
     }
 
-    private fun move(feature: Feature, target: Feature, expectedGridIndex: Int? = null) {
+    private fun move(feature: Feature, target: Feature, waitForLayout: Boolean) {
+        val updated = FeatureOrder.move(order, feature, target)
+        if (updated == order) return
         // Keep viewport position by index; automatic key anchoring would otherwise follow the dragged item.
         gridState.requestScrollToItem(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
-        awaitingItemIndex = expectedGridIndex
-        order = FeatureOrder.move(order, feature, target)
+        awaitingLayoutOrder = if (waitForLayout) updated.map(Feature::name) else null
+        order = updated
+        if (waitForLayout) onReordered()
     }
 
     fun finish() {
         if (draggedFeature == null) return
         draggedFeature = null
-        awaitingItemIndex = null
+        awaitingLayoutOrder = null
         if (order != originalOrder) save(order)
         originalOrder = order
     }
@@ -158,7 +166,7 @@ internal class HomeFeatureReorderState(
     fun cancel() {
         if (draggedFeature == null) return
         draggedFeature = null
-        awaitingItemIndex = null
+        awaitingLayoutOrder = null
         order = originalOrder
     }
 
@@ -167,7 +175,7 @@ internal class HomeFeatureReorderState(
         val index = order.indexOf(feature)
         if (index < 0) return false
         val target = order.getOrNull(index + delta) ?: return false
-        move(feature, target)
+        move(feature, target, waitForLayout = false)
         save(order)
         originalOrder = order
         return true

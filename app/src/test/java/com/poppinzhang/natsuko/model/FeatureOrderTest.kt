@@ -5,31 +5,57 @@ import org.junit.Test
 
 class FeatureOrderTest {
     @Test
-    fun freshInstallShowsEveryFeatureOnceInExistingHomeOrder() {
-        assertEquals(
-            listOf(
+    fun freshInstallGroupsEveryFeatureOnceByTask() {
+        val groups = mapOf(
+            FeatureCategory.IMAGE to listOf(
                 Feature.IMAGE_MERGE,
-                Feature.DOWNLOAD_TWITTER_VIDEO,
-                Feature.IMAGES_TO_PDF,
-                Feature.CROP_BLACK_BORDER,
-                Feature.IMAGE_ADJUSTMENT,
-                Feature.COPY_LOCATION,
-                Feature.DOWNLOAD_TWITTER_IMAGES,
                 Feature.IMAGE_SPLIT,
+                Feature.IMAGE_ADJUSTMENT,
+                Feature.CROP_BLACK_BORDER,
                 Feature.SENSITIVE_REDACTION,
-                Feature.PDF_TO_IMAGES,
-                Feature.VIDEO_TO_GIF,
+                Feature.COPY_LOCATION,
             ),
-            FeatureOrder.restore(emptyList()),
+            FeatureCategory.PDF to listOf(Feature.IMAGES_TO_PDF, Feature.PDF_TO_IMAGES),
+            FeatureCategory.VIDEO to listOf(Feature.VIDEO_TO_GIF),
+            FeatureCategory.DOWNLOAD to listOf(Feature.DOWNLOAD_TWITTER_IMAGES, Feature.DOWNLOAD_TWITTER_VIDEO),
         )
-        assertEquals(Feature.entries.toSet(), FeatureOrder.default.toSet())
-        assertEquals(Feature.entries.size, FeatureOrder.default.size)
+        val order = FeatureOrder.restore(emptyList())
+        assertEquals(groups.values.flatten(), order)
+        assertEquals(groups, order.groupBy(Feature::category))
+        assertEquals(Feature.entries.toSet(), order.toSet())
+        assertEquals(Feature.entries.size, order.size)
+    }
+
+    @Test
+    fun exactDefaultsFromEachEarlierFeatureSetUpgradeToGroupedOrder() {
+        val first = listOf(
+            "IMAGE_MERGE", "DOWNLOAD_TWITTER_VIDEO", "IMAGES_TO_PDF",
+            "CROP_BLACK_BORDER", "IMAGE_ADJUSTMENT", "COPY_LOCATION",
+        )
+        val withDownloads = first + "DOWNLOAD_TWITTER_IMAGES"
+        val withSplit = withDownloads + "IMAGE_SPLIT"
+        val withRedaction = withSplit + "SENSITIVE_REDACTION"
+        for (tools in listOf(first, withDownloads, withSplit, withRedaction)) {
+            val ids = tools + listOf("PDF_TO_IMAGES", "VIDEO_TO_GIF")
+            assertEquals(FeatureOrder.default, FeatureOrder.restoreLegacy(ids))
+        }
+    }
+
+    @Test
+    fun partialLegacyOrderPreservesKnownToolsEvenWhenTheyMatchAnOldDefaultPrefix() {
+        val saved = listOf(Feature.IMAGE_MERGE, Feature.DOWNLOAD_TWITTER_VIDEO, Feature.IMAGES_TO_PDF)
+        assertEquals(
+            saved + FeatureOrder.default.filterNot(saved::contains),
+            FeatureOrder.restoreLegacy(saved.map(Feature::name)),
+        )
     }
 
     @Test
     fun savedOrderSurvivesRoundTripWithoutUsingEnumOrdinals() {
         val custom = FeatureOrder.default.reversed()
-        assertEquals(custom, FeatureOrder.restore(custom.map(Feature::name)))
+        val ids = custom.map(Feature::name)
+        assertEquals(custom, FeatureOrder.restore(ids))
+        assertEquals(custom, FeatureOrder.restoreLegacy(ids))
     }
 
     @Test
@@ -51,8 +77,8 @@ class FeatureOrderTest {
     @Test
     fun moveDownAcrossCategoriesShiftsInterveningFeaturesAndLeavesInputUntouched() {
         val original = FeatureOrder.default.toList()
-        val moved = FeatureOrder.move(original, Feature.IMAGE_MERGE, Feature.VIDEO_TO_GIF)
-        assertEquals(original.drop(1) + Feature.IMAGE_MERGE, moved)
+        val moved = FeatureOrder.move(original, original.first(), original.last())
+        assertEquals(original.drop(1) + original.first(), moved)
         assertEquals(FeatureOrder.default, original)
     }
 
@@ -60,8 +86,8 @@ class FeatureOrderTest {
     fun moveUpAcrossCategoriesCanPlaceLastFeatureFirst() {
         val original = FeatureOrder.default
         assertEquals(
-            listOf(Feature.VIDEO_TO_GIF) + original.dropLast(1),
-            FeatureOrder.move(original, Feature.VIDEO_TO_GIF, Feature.IMAGE_MERGE),
+            listOf(original.last()) + original.dropLast(1),
+            FeatureOrder.move(original, original.last(), original.first()),
         )
     }
 

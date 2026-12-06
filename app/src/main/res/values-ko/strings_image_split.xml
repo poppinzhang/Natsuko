@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_image_split">이미지 분할</string>
-    <string name="feature_image_split_description">이미지를 가로 또는 세로로 2~20조각 분할하고 자유 조정 및 미리보기 지원</string>
     <string name="split_choose_title">분할할 이미지 선택</string>
     <plurals name="split_choose_hint">
         <item quantity="other">이미지 분할은 한 번에 한 장만 처리합니다. 공유된 이미지 %1$d장 중 하나를 선택하세요.</item>

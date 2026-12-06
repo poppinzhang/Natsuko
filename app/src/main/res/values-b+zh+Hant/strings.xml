@@ -12,7 +12,6 @@
     <string name="share_image_split">圖片分割 · Natsuko</string>
     <string name="feature_sensitive_redaction">敏感資訊遮蔽</string>
     <string name="share_sensitive_redaction">敏感資訊遮蔽 · Natsuko</string>
-    <string name="feature_sensitive_redaction_description">在裝置上辨識敏感資訊，確認後以黑色遮蔽選取區域</string>
     <string name="redaction_choose_title">選擇要遮蔽的圖片</string>
     <string name="redaction_loading">正在開啟圖片…</string>
     <string name="redaction_recognizing">正在裝置上辨識敏感資訊…</string>

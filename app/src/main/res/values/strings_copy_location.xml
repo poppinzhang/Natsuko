@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_copy_location">Copy image location</string>
-    <string name="feature_copy_location_description">Copy GPS coordinates and place names to multiple images</string>
     <string name="share_copy_location">Copy image location · Natsuko</string>
     <string name="location_source_title">1. Choose a location source</string>
     <string name="location_source_hint">Choose an image with valid GPS coordinates as the location source.</string>

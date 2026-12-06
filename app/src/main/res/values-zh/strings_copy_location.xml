@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_copy_location">复制图片位置</string>
-    <string name="feature_copy_location_description">将坐标和地点名称批量复制到图片</string>
     <string name="share_copy_location">复制图片位置 · Natsuko</string>
     <string name="location_source_title">1. 选择位置来源图片</string>
     <string name="location_source_hint">选择一张包含有效 GPS 坐标的图片作为位置来源。</string>

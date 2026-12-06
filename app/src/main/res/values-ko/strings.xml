@@ -12,7 +12,6 @@
     <string name="share_image_split">이미지 분할 · Natsuko</string>
     <string name="feature_sensitive_redaction">민감 정보 가리기</string>
     <string name="share_sensitive_redaction">민감 정보 가리기 · Natsuko</string>
-    <string name="feature_sensitive_redaction_description">기기에서 민감 정보를 찾아 확인하고 선택한 영역을 검게 가립니다</string>
     <string name="redaction_choose_title">정보를 가릴 이미지 선택</string>
     <string name="redaction_loading">이미지 여는 중…</string>
     <string name="redaction_recognizing">기기에서 민감 정보를 찾는 중…</string>

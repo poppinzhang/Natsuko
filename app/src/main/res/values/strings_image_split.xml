@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feature_image_split">Split image</string>
-    <string name="feature_image_split_description">Split an image horizontally or vertically into 2–20 parts with guides and preview</string>
     <string name="split_choose_title">Choose an image to split</string>
     <plurals name="split_choose_hint">
         <item quantity="one">Image splitting processes one image at a time. Choose the image to split (%1$d shared).</item>

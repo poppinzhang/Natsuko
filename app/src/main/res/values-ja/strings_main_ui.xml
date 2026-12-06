@@ -7,11 +7,12 @@
     <string name="main_saved_app_directory">アプリ専用フォルダに保存しました</string>
     <string name="main_view_results">結果を表示</string>
     <string name="main_images">画像</string>
-    <string name="main_documents">ドキュメント</string>
     <string name="main_video_animation">動画とGIF</string>
-    <string name="main_storage_hint">設定で、ユーザーの保存先フォルダへの自動保存を有効にできます。</string>
+    <string name="home_category_image">画像編集</string>
+    <string name="home_category_pdf">PDF</string>
+    <string name="home_category_video">動画</string>
+    <string name="home_category_download">X ダウンロード</string>
     <string name="main_about">このアプリについて</string>
-    <string name="main_tagline">画像・ドキュメント・GIFを、全修！</string>
     <string name="main_back">戻る</string>
     <string name="main_start_processing">処理を開始</string>
     <string name="main_merge_reorder_hint">タップで画像を選択し、長押ししてドラッグすると順序を変更できます。</string>
@@ -101,19 +102,12 @@
     <string name="main_share_chooser">Natsukoの処理結果を共有</string>
     <string name="main_clipboard_label">Natsukoの処理結果</string>
     <string name="feature_crop_black_border">黒い余白を除去</string>
-    <string name="feature_crop_black_border_description">画像の周囲にある黒い余白を自動で一括除去</string>
     <string name="feature_image_merge">画像を結合</string>
-    <string name="feature_image_merge_description">画像を横、縦、グリッドに並べて結合</string>
     <string name="feature_images_to_pdf">画像をPDFに変換</string>
-    <string name="feature_images_to_pdf_description">画像を1つのPDFにまとめるか、画像ごとに作成</string>
     <string name="feature_pdf_to_images">PDFを画像に変換</string>
-    <string name="feature_pdf_to_images_description">すべてのページを一括で書き出し</string>
     <string name="feature_video_to_gif">動画をGIFに変換</string>
-    <string name="feature_video_to_gif_description">フレームレート、抽出間隔、サイズを調整</string>
     <string name="feature_download_twitter_video">Twitterの動画（GIF）をダウンロード</string>
-    <string name="feature_download_twitter_video_description">X / Twitterの投稿リンクから動画やGIFをダウンロード</string>
     <string name="feature_download_twitter_images">Twitterの画像をダウンロード</string>
-    <string name="feature_download_twitter_images_description">X / Twitterの投稿リンクからすべての画像を順番に一括ダウンロード</string>
     <plurals name="main_images_added">
         <item quantity="other">画像を%1$d枚追加しました</item>
     </plurals>
@@ -165,5 +159,4 @@
     <string name="main_color_blue">水色</string>
     <string name="main_color_pink">薄いピンク</string>
     <string name="feature_image_adjustment">画像を調整</string>
-    <string name="feature_image_adjustment_description">切り抜き、傾き補正、回転、反転、縮小、形式変換</string>
 </resources>

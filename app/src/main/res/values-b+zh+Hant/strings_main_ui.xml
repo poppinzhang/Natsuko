@@ -7,11 +7,12 @@
     <string name="main_saved_app_directory">已儲存至應用程式專屬資料夾</string>
     <string name="main_view_results">查看結果</string>
     <string name="main_images">圖片</string>
-    <string name="main_documents">文件</string>
     <string name="main_video_animation">影片與動畫圖片</string>
-    <string name="main_storage_hint">可在「設定」中開啟自動儲存，將成品存至使用者儲存資料夾。</string>
+    <string name="home_category_image">圖片編輯</string>
+    <string name="home_category_pdf">PDF</string>
+    <string name="home_category_video">影片</string>
+    <string name="home_category_download">X 下載</string>
     <string name="main_about">關於</string>
-    <string name="main_tagline">圖片、文件與動圖，全修！</string>
     <string name="main_back">返回</string>
     <string name="main_start_processing">開始處理</string>
     <string name="main_merge_reorder_hint">輕觸選取圖片，長按拖曳調整拼接順序</string>
@@ -101,19 +102,12 @@
     <string name="main_share_chooser">分享 Natsuko 處理結果</string>
     <string name="main_clipboard_label">Natsuko 處理結果</string>
     <string name="feature_crop_black_border">去除黑邊</string>
-    <string name="feature_crop_black_border_description">自動裁去圖片四周黑邊，支援批次處理</string>
     <string name="feature_image_merge">圖片拼接</string>
-    <string name="feature_image_merge_description">橫向、直向或網格組合多張圖片</string>
     <string name="feature_images_to_pdf">圖片轉 PDF</string>
-    <string name="feature_images_to_pdf_description">合併為一個 PDF，或逐圖產生</string>
     <string name="feature_pdf_to_images">PDF 轉圖片</string>
-    <string name="feature_pdf_to_images_description">批次匯出每一頁</string>
     <string name="feature_video_to_gif">影片轉 GIF</string>
-    <string name="feature_video_to_gif_description">控制影格率、取樣與尺寸</string>
     <string name="feature_download_twitter_video">下載推特影片（GIF）</string>
-    <string name="feature_download_twitter_video_description">從 X / Twitter 推文連結下載影片與動畫圖片</string>
     <string name="feature_download_twitter_images">下載推特圖片</string>
-    <string name="feature_download_twitter_images_description">從 X / Twitter 貼文連結依序批次下載全部圖片</string>
     <plurals name="main_images_added">
         <item quantity="other">已加入 %1$d 張圖片</item>
     </plurals>
@@ -165,5 +159,4 @@
     <string name="main_color_blue">淺藍色</string>
     <string name="main_color_pink">淺粉色</string>
     <string name="feature_image_adjustment">圖片調整</string>
-    <string name="feature_image_adjustment_description">裁切、拉直、旋轉、鏡射與縮小尺寸，支援轉換格式</string>
 </resources>
