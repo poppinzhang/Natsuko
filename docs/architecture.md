@@ -9,7 +9,7 @@
 - `data/DocumentResolver`：从 `ContentResolver` 获取文件名和 MIME 类型。
 - `data/twitter/`：推文链接规范化、X 官方元数据解析与访问状态分类、本机加密登录态存储、HTTPS 流式下载与网络边界校验。
 - `data/update/`：应用更新。GitHub Release 版本信息解析与版本比较、受限 HTTPS 下载与校验，以及通过系统 `PackageInstaller` 覆盖安装。
-- `processing/`：图片/PDF/GIF 处理器、推特下载调度与可单测的布局、黑边检测和帧计划算法；图片调整的几何计算、单次重采样导出与试编码会话；离线敏感信息识别（内置 Tesseract OCR、结构化／部分隐藏联系方式与带标签字段识别、纯色竖向聊天头像与紧邻昵称几何定位、系统正脸检测、ZXing 二维码检测）与纯黑压平打码处理器。
+- `processing/`：图片/PDF/GIF 处理器、推特下载调度与可单测的布局、黑边检测和帧计划算法；图片调整的几何计算、单次重采样导出与试编码会话；离线敏感信息识别（内置 Tesseract OCR、结构化／部分隐藏联系方式与带标签字段识别、内置百度 LAC Lite 原精度纯 JVM 中文人名识别、纯色竖向聊天头像与紧邻昵称几何定位、系统正脸检测、ZXing 二维码检测）与纯黑压平打码处理器。
 - `processing/video/FfmpegVideoEngine`：共用的视频处理入口，负责 FFprobe 元数据探测、FFmpeg 滤镜与编码流程；`FfmpegRunner` 管理原生进程、进度及取消。功能处理器负责 URI 暂存、任务目录和输出管理。当前和后续所有视频资源处理都复用此层。
 - `data/OutputRepository`：创建每次运行的应用专属目录，生成 FileProvider URI；存储层管理持久输出设置，并将成品直接发布到默认 Download 目录或获授权的自定义目录下的功能子目录，不创建用户可见的运行时间戳目录。
 
@@ -78,7 +78,7 @@ FFmpeg 与 FFprobe 从官方源码构建，随 APK/AAB 内置，当前提供 `ar
 - PDF 按页、逐位图处理并及时回收；渲染输出最长边限制 4096 px。
 - 图片调整不使用 `BitmapLoader` 的 4096 px 缩小策略：导出只解码成品覆盖的源区域，缩小时按成品分辨率的 2 倍解码，单个位图不超过 5200 万像素，解码区域与成品合计不超过 8000 万像素，WebP 每边不超过 16383 px。超限时报告原因并引导用户使用「缩小尺寸」，不会自动缩小。
 - 图片分割预览以最长边 2560 px 的完整色深 sRGB 解码；正式分割按原图分辨率无损导出 PNG：2400 万像素以内单次解码后切片并逐张回收，超过 2400 万像素时通过 `ImageDecoder` 按切片区域逐张解码，单张切片不超过 5200 万像素，详见 [图片分割](image_split.md)。
-- 敏感信息打码限制编码输入不超过 96 MiB、静态图片最长边不超过 8192 px 且总像素不超过 1600 万，拒绝 GIF/WebP/APNG/HEIF/AVIF 动图或图像序列；读取时使用预先解除目录链接的临时文件避免残留未打码缓存，依次在最大 `2400 × 1440`（重叠 `160` px）的条带上运行内置 Tesseract（`eng+chi_sim`，含独立联系方式标签右侧像素墨迹的单行局部复核），在不超过 `448 × 4096` 的整图 `RGB_565` 样本上按相对几何定位典型纯色竖向聊天的整块头像与紧邻昵称，并在最长边 `1280 px` 的 `RGB_565` 窗口样本上检测正脸与二维码，最后在原方向 `sRGB` 位图副本上以纯黑不透明矩形压平导出无原图元数据的中性文件名 PNG，详见 [敏感信息打码](sensitive_redaction.md)。
+- 敏感信息打码限制编码输入不超过 96 MiB、静态图片最长边不超过 8192 px 且总像素不超过 1600 万，拒绝 GIF/WebP/APNG/HEIF/AVIF 动图或图像序列；读取时使用预先解除目录链接的临时文件避免残留未打码缓存，依次在最大 `2400 × 1440`（重叠 `160` px）的条带上运行内置 Tesseract（`eng+chi_sim`，含独立联系方式标签右侧像素墨迹的单行局部复核，以及在受预算约束的同行 OCR 文本上通过纯 JVM 百度 LAC Lite `FP32` 模型提取 `PER` 汉字人名候选），在不超过 `448 × 4096` 的整图 `RGB_565` 样本上按相对几何定位典型纯色竖向聊天的整块头像与紧邻昵称，并在最长边 `1280 px` 的 `RGB_565` 窗口样本上检测正脸与二维码，最后在原方向 `sRGB` 位图副本上以纯黑不透明矩形压平导出无原图元数据的中性文件名 PNG，详见 [敏感信息打码](sensitive_redaction.md)。
 - 视频转 GIF 第一遍从整段视频均匀采样最多 32 帧、每帧宽高均不超过 160 px 的代表画面，生成全局自适应调色板。输入调色板分析的像素样本最多为 32 × 160 × 160 = 819,200，限制颜色直方图增长。第二遍按用户配置的尺寸和采样计划编码最多 300 帧，并应用 Sierra 颜色抖动；两遍的采样计划和缩放尺寸分别计算。
 - 两遍处理都需要解码源视频来取得样本，不缓存整段视频的已解码帧。调色板分析上限只约束颜色直方图，整体内存仍包括解码器参考帧、缩放及编码缓冲区，随源视频和输出尺寸变化。
 - GIF 播放帧率与视频采样间隔独立，改变采样间隔会改变所选画面及输出总时长。采样后以毫秒时间基准重建播放时间，再写入 GIF 的百分之一秒帧延迟，避免较大采样间隔丢失播放时间精度；最后一帧显式保留按所选帧率计算的显示时间。GIF 最多支持 256 色，复杂照片或渐变仍受格式本身限制。
@@ -95,7 +95,7 @@ Perl 可执行文件从安装器解压的 `nativeLibraryDir` 启动，受版本�
 
 ## 敏感信息打码
 
-`SensitiveRedactionProcessor` 将单张静态图片解码为应用了 EXIF 方向的 `sRGB` 软件位图，由 `recognizeSensitiveRegions` 串行调用进程内 `SensitiveInfoDetector`（内置 `Tesseract4Android 4.9.0` 与 `tessdata_fast 4.1.0` 的 `eng+chi_sim` 模型，首次使用时原子安装至 `noBackupFilesDir`，结合 `SensitiveTextMatcher` 与 `ContactField` 匹配完整或部分隐藏联系方式及独立标签右侧像素边界，不联网、不将识别文本写盘）与 `SensitiveVisualDetector`（`ChatLayoutDetector` 纯色竖向聊天头像与紧邻昵称几何定位、系统 `FaceDetector` 正脸检测与内置 `ZXing Core` 二维码几何定位）。任一识别阶段失败均保留另一阶段的候选框并在检查页提示，无命中或双阶段失败时仍允许手动标记矩形。导出时直接在已审阅的内存位图副本上以关闭抗锯齿的不透明纯黑覆盖所选区域，编码为不含原图元数据、以 `redacted-<UUID>.png` 命名的 PNG，并复用 `OutputRepository` 与 `UserStorageRepository`。依赖来源与重建说明见 `third_party/ocr/README.md`，规则与边界见 [敏感信息打码](sensitive_redaction.md)。
+`SensitiveRedactionProcessor` 将单张静态图片解码为应用了 EXIF 方向的 `sRGB` 软件位图，由 `recognizeSensitiveRegions` 串行调用进程内 `SensitiveInfoDetector`（内置 `Tesseract4Android 4.9.0` 与 `tessdata_fast 4.1.0` 的 `eng+chi_sim` 模型，首次使用时原子安装至 `noBackupFilesDir`，结合 `SensitiveTextMatcher`、`ContactField` 与纯 JVM `LacPersonModel` 匹配完整或部分隐藏联系方式、独立标签右侧像素边界及基于同行真实字框的百度 LAC Lite v2.0.0 `FP32` 中文 `PER` 人名候选，普通地名／机构名不输出遮盖框，不联网、不将识别文本写盘）与 `SensitiveVisualDetector`（`ChatLayoutDetector` 纯色竖向聊天头像与紧邻昵称几何定位、系统 `FaceDetector` 正脸检测与内置 `ZXing Core` 二维码几何定位）。人名模型超限或异常时保留其余文字规则结果并标记未完成；任一识别阶段失败均保留另一阶段的候选框并在检查页提示，无命中或双阶段失败时仍允许手动标记矩形。导出时直接在已审阅的内存位图副本上以关闭抗锯齿的不透明纯黑覆盖所选区域，编码为不含原图元数据、以 `redacted-<UUID>.png` 命名的 PNG，并复用 `OutputRepository` 与 `UserStorageRepository`。依赖来源与重建说明见 `third_party/ocr/README.md` 与 `third_party/lac/README.md`，规则与边界见 [敏感信息打码](sensitive_redaction.md)。
 
 ## 应用更新
 

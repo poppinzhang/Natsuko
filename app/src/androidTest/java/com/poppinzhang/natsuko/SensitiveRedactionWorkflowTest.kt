@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
@@ -23,6 +25,7 @@ import com.poppinzhang.natsuko.model.Feature
 import com.poppinzhang.natsuko.model.text
 import com.poppinzhang.natsuko.processing.SensitiveRecognition
 import com.poppinzhang.natsuko.processing.SensitiveRedactionProcessor
+import com.poppinzhang.natsuko.processing.TextDetection
 import com.poppinzhang.natsuko.processing.VisualDetection
 import com.poppinzhang.natsuko.processing.recognizeSensitiveRegions
 import com.poppinzhang.natsuko.ui.AppScreen
@@ -129,6 +132,60 @@ class SensitiveRedactionWorkflowTest {
     }
 
     @Test
+    fun sharedUnlabeledNameIsSuggestedAndRedactedInTheExport() = runBlocking {
+        val screenshot = File(fixtures, "message.png")
+        val original = Bitmap.createBitmap(960, 320, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(original)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 52f }
+            val prefix = "请把包裹交给"
+            val name = "陈雨宁"
+            val left = 48f
+            val baseline = 110
+            canvas.drawText(prefix + name + "。", left, baseline.toFloat(), paint)
+            canvas.drawText("打开设置，查看详情。", left, 238f, paint)
+            val nameInk = Rect().also {
+                paint.getTextBounds(name, 0, name.length, it)
+                it.offset((left + paint.measureText(prefix)).toInt(), baseline)
+            }
+            screenshot.outputStream().use { assertTrue(original.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+
+            lateinit var model: NatsukoViewModel
+            onMain {
+                val factory = ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+                model = ViewModelProvider(store, factory)[NatsukoViewModel::class.java]
+                model.handleShareIntent(Intent(Intent.ACTION_SEND).apply {
+                    component = ComponentName(app, "com.poppinzhang.natsuko.share.SensitiveRedactionShare")
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri(screenshot))
+                })
+            }
+            val review = review(model)
+            assertNull(review.notice)
+            assertTrue("No suggested box covers the name", review.regions.any { it.contains(nameInk) })
+            onMain { model.exportRedaction(review) }
+            val exported = BitmapFactory.decodeFile(output(model).absolutePath)
+            try {
+                for (y in nameInk.top until nameInk.bottom) {
+                    for (x in nameInk.left until nameInk.right) assertEquals(Color.BLACK, exported.getPixel(x, y))
+                }
+                val row = IntArray(original.width)
+                val exportedRow = IntArray(original.width)
+                for (y in 160 until original.height) {
+                    original.getPixels(row, 0, row.size, 0, y, row.size, 1)
+                    exported.getPixels(exportedRow, 0, row.size, 0, y, row.size, 1)
+                    assertArrayEquals("The ordinary settings line changed", row, exportedRow)
+                }
+            } finally {
+                exported.recycle()
+            }
+        } finally {
+            original.recycle()
+        }
+    }
+
+    @Test
     fun oneFailedStageKeepsOtherSuggestionsAndBothFailuresAllowManualReview() = runBlocking {
         val file = image("private.png", 8, 8)
         val model = model { bitmap ->
@@ -177,7 +234,7 @@ class SensitiveRedactionWorkflowTest {
         }
         assertEquals(tag, ExifInterface(source).getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION))
         val model = model { bitmap ->
-            recognizeSensitiveRegions(bitmap, detectText = { listOf(Rect(-2, 2, 4, 8)) }, detectVisuals = { VisualDetection(emptyList()) })
+            recognizeSensitiveRegions(bitmap, detectText = { TextDetection(listOf(Rect(-2, 2, 4, 8))) }, detectVisuals = { VisualDetection(emptyList()) })
         }
         open(model, source)
         val reviewed = review(model)

@@ -1,0 +1,11 @@
+{
+  "project": "Baidu LAC Lite",
+  "version": "2.0.0",
+  "commit": "407b5566f6c6aa6d9a43362871b71cf97d33a813",
+  "release": "https://github.com/baidu/lac/releases/tag/v2.0.0",
+  "archiveUrl": "https://github.com/baidu/lac/releases/download/v2.0.0/models_android.zip",
+  "archiveSha256": "4974a09b99ed854ace5c6544883dd5d8e5b79314d86b04cad31cae32d34bd415",
+  "archiveDirectory": "models_android/laclite_model/",
+  "licenseUrl": "https://raw.githubusercontent.com/baidu/lac/407b5566f6c6aa6d9a43362871b71cf97d33a813/LICENSE",
+  "authorsUrl": "https://raw.githubusercontent.com/baidu/lac/407b5566f6c6aa6d9a43362871b71cf97d33a813/AUTHORS"
+}

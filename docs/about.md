@@ -11,7 +11,7 @@
 - 根目录 `LICENSE` 为 Apache 官方完整 2.0 文本；`NOTICE` 指明原创代码的适用范围。
 - `THIRD_PARTY_NOTICES.md` 汇总随包组件、对应源码、工具和图标权利边界。
 - `third_party/open-source-components.json` 保存已审查的精确 Maven 坐标和原生项目条目。
-- `third_party/licenses/` 保存官方上游版权和许可原文；`third_party/ffmpeg/notices/`、`third_party/metadata/notices/` 和 `third_party/ocr/notices/` 保存随包工具的许可原文。
+- `third_party/licenses/` 保存官方上游版权和许可原文。`third_party/ffmpeg/notices/`、`third_party/metadata/notices/` 和 `third_party/ocr/notices/` 保存随包工具的声明。`third_party/lac/notices/` 保存百度 LAC Lite 的 Apache-2.0 许可、作者名单和权重格式转换说明。
 - `app/open-source.gradle` 在构建时读取各变体的实际 `RuntimeClasspath`，生成 `app/build/generated/openSource/<debug|release>/assets/open_source/index.json` 和离线声明文件。AAR/JAR 内的版权文件原样复制，含嵌套 JAR 内文本。合并而不丢弃公共 META-INF 许可资源。
 
 不在运行时从网络抓取许可证，也不将测试依赖误计为 Release 运行时组件。R8 可能移除未使用的类，清单保守保留该变体全部解析的运行时依赖。
@@ -32,6 +32,8 @@ python3 scripts/verify-open-source.py app/build/outputs/apk/debug/app-debug.apk
 python3 scripts/verify-ffmpeg.py app/build/outputs/apk/debug/app-debug.apk
 python3 scripts/verify-metadata.py app/build/outputs/apk/debug/app-debug.apk
 python3 scripts/verify-ocr.py app/build/outputs/apk/debug/app-debug.apk
+python3 scripts/verify-lac.py app/build/outputs/apk/debug/app-debug.apk
+python3 scripts/test_verify_lac.py
 python3 scripts/test_verify_ocr.py
 python3 scripts/test_verify_open_source.py
 python3 scripts/test_verify_ffmpeg.py
@@ -41,6 +43,6 @@ python3 scripts/test_verify_ffmpeg.py
 
 设备测试覆盖入口、版本、离线全文、返回导航、活动重建、无效清单/路径、所有许可文件可读取，以及关于导航后保留自动处理的结果。
 
-正式打包随附法律文件和 `natsuko-third-party-sources-<版本>.tar.gz`，两个核验脚本检查 Debug APK / Release APK / AAB 内原生文件、声明全文和依赖清单，失败时保留旧发行目录。来源压缩包须与安装包一同提供下载。详情见 [构建发布](build_release.md)、[第三方声明](../THIRD_PARTY_NOTICES.md) 与 [原生审计](native_licenses.md)。
+正式打包随附法律文件和 `natsuko-third-party-sources-<版本>.tar.gz`。核验脚本检查 Debug APK、Release APK 和 AAB 内的原生文件、模型、声明全文和依赖清单，失败时保留旧发行目录。来源压缩包须与安装包一同提供下载。详情见 [构建发布](build_release.md)、[第三方声明](../THIRD_PARTY_NOTICES.md) 与 [原生审计](native_licenses.md)。
 
 角色图像授权尚需维护者确认，不得将根 Apache 许可解读为该图像已获授权。

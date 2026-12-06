@@ -11,7 +11,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = "open_source/index.json"
 REQUIRED_PROJECTS = {"natsuko", "ffmpeg", "dav1d", "llvm", "exiftool", "perl",
-                     "tesseract", "leptonica", "ocr-libjpeg", "ocr-libpng", "tessdata-fast", "ocr-ndk"}
+                     "tesseract", "leptonica", "ocr-libjpeg", "ocr-libpng", "tessdata-fast", "ocr-ndk",
+                     "baidu-lac-lite"}
 
 
 def require(condition: bool, message: str) -> None:
@@ -99,9 +100,10 @@ def verify_artifact(path: Path) -> None:
         }
         for name in licenses:
             if name not in expected_assets:
-                # Native notices are supplied as a separate Android asset source set.
+                # Vendored notices are supplied as separate Android asset source sets.
                 require(PurePosixPath(name).name == name, f"No generated license asset: {name}")
-                sources = [ROOT / "third_party" / component / "notices" / name for component in ("ffmpeg", "metadata", "ocr")]
+                sources = [ROOT / "third_party" / component / "notices" / name
+                           for component in ("ffmpeg", "metadata", "ocr", "lac")]
                 matches = [source for source in sources if source.is_file()]
                 require(len(matches) == 1, f"Missing or ambiguous source license notice: {name}")
                 source = matches[0]

@@ -10,11 +10,13 @@ import java.util.zip.ZipInputStream
     def generate = tasks.register("generate${variant.capitalize()}OpenSourceNotices") {
         inputs.files(runtime)
         inputs.files(rootProject.files('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',
-            'third_party/open-source-components.json', 'third_party/ffmpeg/provenance.json', 'third_party/ocr/provenance.json'))
+            'third_party/open-source-components.json', 'third_party/ffmpeg/provenance.json', 'third_party/ocr/provenance.json',
+            'third_party/lac/provenance.json'))
         inputs.dir(rootProject.file('third_party/licenses'))
         inputs.dir(rootProject.file('third_party/ffmpeg/notices'))
         inputs.dir(rootProject.file('third_party/metadata/notices'))
         inputs.dir(rootProject.file('third_party/ocr/notices'))
+        inputs.dir(rootProject.file('third_party/lac/notices'))
         inputs.property('versionName', android.defaultConfig.versionName)
         inputs.property('versionSuffix', android.buildTypes[variant].versionNameSuffix ?: '')
         outputs.dir(destination)
@@ -25,7 +27,7 @@ import java.util.zip.ZipInputStream
             }
             catalog.projects.each { validateNoticeEntry(it, 'licenseFiles') }
             if (!catalog.projects.collect { it.id }.containsAll(['natsuko', 'ffmpeg', 'dav1d', 'llvm', 'exiftool', 'perl',
-                'tesseract', 'leptonica', 'ocr-libjpeg', 'ocr-libpng', 'tessdata-fast', 'ocr-ndk'])) {
+                'tesseract', 'leptonica', 'ocr-libjpeg', 'ocr-libpng', 'tessdata-fast', 'ocr-ndk', 'baidu-lac-lite'])) {
                 throw new GradleException('Missing application/native license project')
             }
             def provenance = new JsonSlurper().parse(rootProject.file('third_party/ffmpeg/provenance.json'))
@@ -37,6 +39,8 @@ import java.util.zip.ZipInputStream
                 checkVersion(catalog.projects.find { it.id == id }.version, version, id)
             }
             checkVersion(catalog.projects.find { it.id == 'tessdata-fast' }.version, ocr.models.tag, 'tessdata-fast')
+            def lac = new JsonSlurper().parse(rootProject.file('third_party/lac/provenance.json'))
+            checkVersion(catalog.projects.find { it.id == 'baidu-lac-lite' }.version, lac.version, 'baidu-lac-lite')
             def out = destination.get().asFile
             delete(out)
             def write = { String path, byte[] bytes ->
@@ -116,9 +120,9 @@ import java.util.zip.ZipInputStream
             projects.each { project ->
                 project.licenseFiles.each { path ->
                     def file = new File(out, path)
-                    def nativeNotices = ['ffmpeg', 'metadata', 'ocr'].collect { rootProject.file("third_party/$it/notices/$path") }
+                    def vendorNotices = ['ffmpeg', 'metadata', 'ocr', 'lac'].collect { rootProject.file("third_party/$it/notices/$path") }
                     if (!(file.isFile() && file.length() > 0) &&
-                        !nativeNotices.any { it.isFile() && it.length() > 0 }) {
+                        !vendorNotices.any { it.isFile() && it.length() > 0 }) {
                         throw new GradleException("Missing license asset: $path")
                     }
                 }

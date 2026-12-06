@@ -86,6 +86,7 @@ release_notes="$(awk -v version="$VERSION_NAME" -v unsigned="$unsigned" '
 compliance_files=(
   LICENSE NOTICE THIRD_PARTY_NOTICES.md
   third_party/ocr/README.md third_party/ocr/provenance.json third_party/ocr/SHA256SUMS scripts/verify-ocr.py
+  third_party/lac/README.md third_party/lac/provenance.json third_party/lac/SHA256SUMS scripts/verify-lac.py
   third_party/metadata/README.md third_party/metadata/provenance.json third_party/metadata/SHA256SUMS
   scripts/build-metadata-runtime.sh scripts/prepare-exiftool.py scripts/verify-metadata.py scripts/test-location-metadata.py
   app/src/main/assets/metadata/location_bridge.pl
@@ -99,6 +100,7 @@ compliance_files=(
 source_directories=(
   app/src/androidTest/assets/location
   third_party/ocr/sources third_party/ocr/assets third_party/ocr/notices
+  third_party/lac/sources third_party/lac/assets third_party/lac/notices
   third_party/metadata/sources third_party/metadata/build-config third_party/metadata/notices
   third_party/ffmpeg/sources
   third_party/ffmpeg/build-config
@@ -163,6 +165,7 @@ python3 scripts/verify-open-source.py "${artifacts[@]}"
 python3 scripts/verify-ffmpeg.py "${artifacts[@]}"
 python3 scripts/verify-metadata.py "${artifacts[@]}"
 python3 scripts/verify-ocr.py "${artifacts[@]}"
+python3 scripts/verify-lac.py "${artifacts[@]}"
 cp CHANGELOG.md version.properties LICENSE NOTICE THIRD_PARTY_NOTICES.md "$staging_dir/"
 printf '%s\n' "$release_notes" > "$staging_dir/RELEASE_NOTES.md"
 if [[ -f app/build/outputs/mapping/release/mapping.txt ]]; then
@@ -202,6 +205,10 @@ and [docs/native_licenses.md](docs/native_licenses.md) for distribution and
 replacement instructions.
 
 For the OCR library, see third_party/ocr/README.md for its pinned build and model sources.
+For Baidu LAC Lite, third_party/lac/README.md describes the original weights and dictionaries.
+To reproduce the shared FP32 model offline, run
+
+    python3 scripts/verify-lac.py --rebuild
 
 From this extracted directory, with Android NDK r28c installed:
 

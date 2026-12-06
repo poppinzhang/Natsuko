@@ -173,7 +173,7 @@ class SensitiveVisualDetectorTest {
                 }
             }
             val expectedText = Rect(8, 2300, 84, 2320)
-            val result = recognizeSensitiveRegions(bitmap, detectText = { listOf(expectedText) })
+            val result = recognizeSensitiveRegions(bitmap, detectText = { TextDetection(listOf(expectedText)) })
             assertFalse(result.textFailed)
             assertTrue(result.visualsFailed)
             assertTrue(expectedText in result.regions)

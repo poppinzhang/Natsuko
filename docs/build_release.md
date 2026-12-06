@@ -29,6 +29,8 @@
 
 应用原创代码使用 Apache-2.0，其他组件保留各自许可。每个构建由实际解析的运行时依赖生成离线「关于」清单；新增/升级依赖必须更新审查清单，详见 [关于与许可维护](about.md)。
 
+百度 LAC Lite 2.0.0 的原精度权重和三份词典打入基础模块的 `assets/lac/`，两种 ABI 共用。Gradle 构建前校验四份资产。发行打包从原始 `model.nb` 重建并逐字节比对权重，再核对三个产物中的模型和词典。对应源码包保留原始权重、词典、重建脚本与上游声明。详见 [LAC Lite 模型重建](../third_party/lac/README.md)。
+
 打包会核验三个产物中的许可证和原生组件，并归档 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 与 `natsuko-third-party-sources-<版本>.tar.gz`。该源码包包含 FFmpeg/dav1d 原始源码、构建参数、校验和、构建脚本及第三方声明。下载渠道应同时提供安装包和对应源码包；GitHub Release 会将两者一同发布。三份法律文件已内置于安装包并收录在源码包根目录，不作为单独的 Release 附件上传。缺失法律文件、源码或产物内声明会阻止归档。`natsuko.png` 的角色图像授权仍需维护者核实。
 
 ## 版本与更新日志
@@ -42,7 +44,7 @@ VERSION_CODE=14
 
 `VERSION_NAME` 使用 `主版本.次版本.修订号`；`VERSION_CODE` 每次正式发布递增。1.0.0 的内部版本号为 3，因为旧试打包已经使用 1 和 2。Gradle 不再回退到硬编码版本。旧 `NATSUKO_VERSION_NAME` / `NATSUKO_VERSION_CODE` 环境变量如存在，必须与文件一致，不能覆盖文件中的版本。
 
-每次功能改动先记录到 `CHANGELOG.md` 的 `## unstaged` 下；发布时将标题改为版本号，补齐日期并更新版本文件。正式打包要求存在对应版本的日志，且没有非空 `unstaged` 内容。详见 [发布规范](release.md)。从首页底部打开「关于」可查看当前构建的版本名及内部版本号；Debug 版本名附加 `-debug`，包名附加 `.debug`。
+每次功能改动先记录到 `CHANGELOG.md` 的 `## unstaged` 下；发布时将标题改为版本号，补齐日期并更新版本文件。正式打包要求存在对应版本的日志，且没有非空 `unstaged` 内容。详见 [发布规范](release.md)。从首页底部打开「关于」可查看当前构建的版本名及内部版本号；Debug 版本名附加 `-debug`，包名附加 `.debug`。通过 `./gradlew assembleDebug` 生成的本地 APK 在简体中文桌面显示为「Natsuko 体验版」，可与正式版同时安装。
 
 ## 日常验证
 

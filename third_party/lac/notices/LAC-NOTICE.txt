@@ -1,0 +1,11 @@
+Baidu LAC Lite 2.0.0
+Copyright (c) 2018 Baidu, Inc. All Rights Reserved.
+Licensed under the Apache License, Version 2.0. See LAC-LICENSE.txt
+and the upstream credits in LAC-AUTHORS.txt.
+
+Natsuko repackaged the FP32 tensors from models_android/laclite_model/model.nb
+in the v2.0.0 Android model release for use by its Java reader. The tensor
+values retain their original precision. The accompanying word.dic, q2b.dic
+and tag.dic are unmodified upstream files.
+
+https://github.com/baidu/lac/releases/tag/v2.0.0

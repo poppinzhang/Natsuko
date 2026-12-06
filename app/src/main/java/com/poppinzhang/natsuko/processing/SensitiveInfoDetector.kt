@@ -26,11 +26,14 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-class SensitiveInfoDetector(context: Context) {
+internal class SensitiveInfoDetector(
+    context: Context,
+    private val loadPersonFinder: (Context) -> PersonRangeFinder = ::bundledPersonFinder,
+) {
     private val app = context.applicationContext
 
     /** The caller owns the already oriented bitmap. Only source-pixel boxes leave this method. */
-    suspend fun detect(bitmap: Bitmap): List<Rect> = withContext(Dispatchers.Default) {
+    suspend fun detect(bitmap: Bitmap): TextDetection = withContext(Dispatchers.Default) {
         // Bound native memory across concurrent requests and protect first-use model installation.
         engineLock.withLock {
             val job = currentCoroutineContext().job
@@ -92,12 +95,14 @@ class SensitiveInfoDetector(context: Context) {
         return root
     }
 
-    private fun scan(bitmap: Bitmap, engine: TessBaseAPI, job: Job): List<Rect> {
+    private fun scan(bitmap: Bitmap, engine: TessBaseAPI, job: Job): TextDetection {
         val width = minOf(bitmap.width, MAX_TILE_WIDTH)
         val scale = width.toDouble() / bitmap.width
         val stripHeight = (MAX_TILE_HEIGHT / scale).roundToInt()
         val overlap = (TILE_OVERLAP / scale).roundToInt()
         val found = mutableListOf<Rect>()
+        val personNames = OcrPersonNames(job) { loadPersonFinder(app) }
+        var remainingLineRetries = MAX_LINE_RETRIES
         var top = 0
         while (top < bitmap.height) {
             job.ensureActive()
@@ -111,17 +116,33 @@ class SensitiveInfoDetector(context: Context) {
                 check(engine.getHOCRText(0) != null) { "OCR did not complete" }
                 job.ensureActive()
                 val fields = mutableListOf<ContactField>()
-                val iterator = engine.resultIterator
-                val boxes = if (iterator == null) mutableListOf() else try {
-                    matchedBoxes(iterator, fields, job)
-                } finally {
-                    iterator.delete()
+                val boxes = mutableListOf<Rect>()
+                val retries = mutableListOf<Rect>()
+                forEachLine(engine, job) { text, glyphs, uncertainLatin ->
+                    val contact = ContactField.fromLine(text, glyphs)
+                    if (contact != null) fields.add(contact)
+                    val structured = SensitiveTextMatcher.ranges(text)
+                    val people = personNames.ranges(text)
+                    boxes += OcrPersonGeometry.candidates(text, glyphs, tile, structured, people)
+                    // Sparse OCR can read an entire Chinese sentence as a low-confidence Latin word.
+                    if (remainingLineRetries > 0 && uncertainLatin && text.length in 2..LacPersonModel.MAX_LINE_LENGTH &&
+                        structured.isEmpty() && people.isEmpty() && contact == null && !personNames.incomplete) {
+                        retries.add(Rect().apply { glyphs.forEach { it?.let(::union) } })
+                        remainingLineRetries--
+                    }
                 }
                 for (field in fields) {
                     job.ensureActive()
                     val ink = field.valueInk(tile) ?: continue
                     if (boxes.any { it.contains(ink) }) continue
-                    if (recognizeContactField(engine, field, ink, width, height, job)) boxes.add(ink)
+                    if (recognizeContactField(engine, field, ink, width, height, job)) {
+                        boxes.add(OcrPersonGeometry.padded(ink))
+                    }
+                }
+                for (line in retries) {
+                    job.ensureActive()
+                    // The primary pass already checked this cell. A speculative retry can only add a box.
+                    tryDetection { retryPersonLine(engine, line, tile, personNames, job) }?.let(boxes::addAll)
                 }
                 for (box in boxes) {
                     val mapped = mapToSource(box, source, width, height, bitmap.height)
@@ -136,7 +157,7 @@ class SensitiveInfoDetector(context: Context) {
             if (bottom == bitmap.height) break
             top = bottom - overlap
         }
-        return found
+        return TextDetection(found, incomplete = personNames.incomplete)
     }
 
     private fun renderTile(bitmap: Bitmap, source: Rect, width: Int, height: Int): Bitmap {
@@ -172,20 +193,50 @@ class SensitiveInfoDetector(context: Context) {
         }
     }
 
-    private fun matchedBoxes(iterator: ResultIterator, fields: MutableList<ContactField>, job: Job): MutableList<Rect> {
-        val result = mutableListOf<Rect>()
+    private fun retryPersonLine(
+        engine: TessBaseAPI, line: Rect, tile: Bitmap, names: OcrPersonNames, job: Job,
+    ): List<Rect> {
+        val sample = NameOcrLine.from(tile, line) ?: return emptyList()
+        try {
+            engine.setImage(sample.bitmap)
+            engine.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_LINE
+            check(engine.getHOCRText(0) != null)
+            job.ensureActive()
+            val result = mutableListOf<Rect>()
+            forEachLine(engine, job) { text, glyphs, _ ->
+                val people = names.ranges(text)
+                if (people.isNotEmpty()) {
+                    val original = glyphs.map { it?.let(sample::toTile) }
+                    result += OcrPersonGeometry.candidates(text, original, tile, emptyList(), people)
+                }
+            }
+            return result
+        } finally {
+            engine.pageSegMode = TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT
+            sample.bitmap.recycle()
+        }
+    }
+
+    private fun forEachLine(
+        engine: TessBaseAPI, job: Job, visit: (String, List<Rect?>, Boolean) -> Unit,
+    ) {
+        val iterator = engine.resultIterator ?: return
+        try {
+            visitLines(iterator, job, visit)
+        } finally {
+            iterator.delete()
+        }
+    }
+
+    private fun visitLines(iterator: ResultIterator, job: Job, visit: (String, List<Rect?>, Boolean) -> Unit) {
         val line = StringBuilder()
         val boxes = mutableListOf<Rect?>()
+        var uncertainLatin = false
         fun finishLine() {
-            val text = line.toString()
-            ContactField.fromLine(text, boxes)?.let(fields::add)
-            for (range in SensitiveTextMatcher.ranges(text)) {
-                val box = Rect()
-                for (i in range) boxes[i]?.let { box.union(it) }
-                if (!box.isEmpty) result.add(box)
-            }
+            if (line.isNotEmpty()) visit(line.toString(), boxes, uncertainLatin)
             line.clear()
             boxes.clear()
+            uncertainLatin = false
         }
         iterator.begin()
         do {
@@ -208,21 +259,21 @@ class SensitiveInfoDetector(context: Context) {
                 }
             }
             line.append(symbol)
+            if (!uncertainLatin && symbol.any { it in 'a'..'z' || it in 'A'..'Z' } &&
+                iterator.confidence(RIL_WORD) < 50f) uncertainLatin = true
             repeat(symbol.length) { boxes.add(rect) }
         } while (iterator.next(RIL_SYMBOL))
         finishLine()
-        return result
     }
 
     private fun mapToSource(box: Rect, strip: Rect, width: Int, height: Int, sourceHeight: Int): Rect {
         val xScale = strip.width().toDouble() / width
         val yScale = strip.height().toDouble() / height
-        val pad = maxOf(2, ceil(box.height() * 0.12).toInt())
         return Rect(
-            floor((box.left - pad) * xScale).toInt().coerceIn(0, strip.width()),
-            (strip.top + floor((box.top - pad) * yScale).toInt()).coerceIn(0, sourceHeight),
-            ceil((box.right + pad) * xScale).toInt().coerceIn(0, strip.width()),
-            (strip.top + ceil((box.bottom + pad) * yScale).toInt()).coerceIn(0, sourceHeight),
+            floor(box.left * xScale).toInt().coerceIn(0, strip.width()),
+            (strip.top + floor(box.top * yScale).toInt()).coerceIn(0, sourceHeight),
+            ceil(box.right * xScale).toInt().coerceIn(0, strip.width()),
+            (strip.top + ceil(box.bottom * yScale).toInt()).coerceIn(0, sourceHeight),
         )
     }
 
@@ -236,9 +287,30 @@ class SensitiveInfoDetector(context: Context) {
 
     private companion object {
         val engineLock = Mutex()
+        // Accessed under engineLock. Only immutable weights/dictionaries survive between images.
+        var cachedPersonFinder: PersonRangeFinder? = null
+
+        fun bundledPersonFinder(context: Context): PersonRangeFinder {
+            cachedPersonFinder?.let { return it }
+            val assets = context.assets
+            val model = assets.open("lac/lac-lite.f32.bin").use { weights ->
+                assets.open("lac/word.dic").use { words ->
+                    assets.open("lac/q2b.dic").use { normalization ->
+                        assets.open("lac/tag.dic").use { tags ->
+                            LacPersonModel.load(weights, words, normalization, tags)
+                        }
+                    }
+                }
+            }
+            val finder = model::personRanges
+            cachedPersonFinder = finder
+            return finder
+        }
+
         val modelSizes = mapOf("eng.traineddata" to 4_113_088L, "chi_sim.traineddata" to 2_469_156L)
         const val MAX_TILE_WIDTH = 2400
         const val MAX_TILE_HEIGHT = 1440
         const val TILE_OVERLAP = 160
+        const val MAX_LINE_RETRIES = 8
     }
 }

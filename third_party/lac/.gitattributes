@@ -1,0 +1,6 @@
+# These files are compared byte for byte with the published release.
+assets/lac/* -text
+# A literal space is a vocabulary entry and a normalization target.
+assets/lac/*.dic whitespace=-blank-at-eol
+sources/model.nb -text
+notices/*.txt -text

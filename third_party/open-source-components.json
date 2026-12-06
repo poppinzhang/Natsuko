@@ -142,6 +142,18 @@
       ]
     },
     {
+      "id": "baidu-lac-lite",
+      "name": "Baidu LAC Lite",
+      "version": "2.0.0",
+      "license": "Apache-2.0",
+      "url": "https://github.com/baidu/lac/releases/tag/v2.0.0",
+      "licenseFiles": [
+        "LAC-NOTICE.txt",
+        "LAC-LICENSE.txt",
+        "LAC-AUTHORS.txt"
+      ]
+    },
+    {
       "id": "ocr-ndk",
       "name": "Android NDK (OCR)",
       "version": "r27c · Clang 18.0.3",
