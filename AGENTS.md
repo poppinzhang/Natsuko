@@ -123,7 +123,7 @@ Read the relevant feature document before changing behavior. Keep parameter limi
 | Single-image horizontal/vertical splitting (2–20 parts), equal/free guides, orientation-adaptive fullscreen, arranged preview with spacing/background, and lossless PNG export | [Image split](docs/image_split.md) |
 | Automatic screenshot processing and conservative black-border detection | [Crop black border](docs/crop_black_border.md) |
 | Crop, straighten, rotate, mirror, resize, undo/redo, and export size estimation | [Image adjustment](docs/image_adjustment.md) |
-| Offline sensitive-info suggestions (bundled Tesseract `eng+chi_sim`, pure-JVM Baidu LAC Lite `FP32` Chinese `PER` name candidates, structured/masked/labeled text rules, flat-background portrait chat avatar/nickname layout geometry, Android frontal faces, ZXing QR), manual rectangle review, and metadata-stripped black PNG export | [Sensitive redaction](docs/sensitive_redaction.md) |
+| Offline sensitive-info suggestions (bundled Tesseract `eng+chi_sim`, pure-JVM Baidu LAC Lite `FP32` Chinese `PER` name candidates, structured/masked/labeled text rules, flat-background portrait chat avatar/nickname layout geometry, Android frontal faces, ZXing QR), manual rectangle review, selectable masking styles (solid colors, blur/mosaic, extensible cute patterns; defaulting to opaque black), and metadata-stripped PNG export | [Sensitive redaction](docs/sensitive_redaction.md) |
 | Combined/per-image PDF output, page size, orientation, and margins | [Images to PDF](docs/image2pdf.md) |
 | Batch PDF rendering, PNG/JPEG output, and resolution limits | [PDF to images](docs/pdf2image.md) |
 | Video formats, palette, dithering, sampling, looping, and the frame limit | [Video to GIF](docs/video2gif.md) |

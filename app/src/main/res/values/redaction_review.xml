@@ -2,15 +2,38 @@
 <resources>
     <string name="redaction_review_notice">Automatic detection can miss information. Check the whole image before saving.</string>
     <plurals name="redaction_review_area_count">
-        <item quantity="one">%1$d area blacked out</item>
-        <item quantity="other">%1$d areas blacked out</item>
+        <item quantity="one">%1$d area masked</item>
+        <item quantity="other">%1$d areas masked</item>
     </plurals>
     <string name="redaction_review_area_required">Mark at least one area to save</string>
     <string name="redaction_review_area_position">Area %1$d of %2$d</string>
-    <string name="redaction_review_hint">Drag over the image to black out an area. Tap an area to select it. Pinch to zoom and move with two fingers.</string>
+    <string name="redaction_review_hint">Drag over the image to mask an area. Tap an area to select it. Pinch to zoom and move with two fingers.</string>
     <string name="redaction_review_undo_remove">Undo removal</string>
     <string name="redaction_review_save">Save redacted image</string>
     <string name="redaction_review_image_description">Image to review, %1$d × %2$d px</string>
     <string name="redaction_review_select">Select</string>
     <string name="redaction_review_reset_zoom">Reset zoom</string>
+    <string name="redaction_review_style_label">Mask style</string>
+    <string name="redaction_review_style_presets_description">Style presets</string>
+    <string name="redaction_review_category_solid">Solid</string>
+    <string name="redaction_review_category_blur">Blur</string>
+    <string name="redaction_review_category_cute">Cute</string>
+    <string name="redaction_review_style_solid_black">Black</string>
+    <string name="redaction_review_style_solid_white">White</string>
+    <string name="redaction_review_style_solid_red">Red</string>
+    <string name="redaction_review_style_solid_blue">Blue</string>
+    <string name="redaction_review_style_solid_yellow">Yellow</string>
+    <string name="redaction_review_style_blur_light">Light</string>
+    <string name="redaction_review_style_blur_medium">Medium</string>
+    <string name="redaction_review_style_blur_heavy">Heavy</string>
+    <string name="redaction_review_style_blur_mosaic">Mosaic</string>
+    <string name="redaction_review_style_blur_light_description">Light blur</string>
+    <string name="redaction_review_style_blur_medium_description">Medium blur</string>
+    <string name="redaction_review_style_blur_heavy_description">Heavy blur</string>
+    <string name="redaction_review_style_cute_blue_dots">Blue polka dots</string>
+    <string name="redaction_review_style_cute_pink_dots">Pink polka dots</string>
+    <string name="redaction_review_style_cute_cream_hearts">Cream red hearts</string>
+    <string name="redaction_review_style_cute_cream_bandaid">Cream band-aid</string>
+    <string name="redaction_review_style_cute_pencil_scribble">Pencil scribble</string>
+    <string name="redaction_review_style_cute_marker_scribble">Marker scribble</string>
 </resources>

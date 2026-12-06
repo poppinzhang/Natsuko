@@ -372,6 +372,7 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
                 onAdd = viewModel::addRedactionRegion,
                 onRemove = viewModel::removeRedactionRegion,
                 onExport = viewModel::exportRedaction,
+                onStyleChange = viewModel::updateRedactionStyle,
             )
         }
         AppScreen.SPLIT_CHOOSE -> SingleImageChooserScreen(

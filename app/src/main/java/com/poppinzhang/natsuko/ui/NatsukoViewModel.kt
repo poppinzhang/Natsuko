@@ -67,6 +67,7 @@ import com.poppinzhang.natsuko.processing.SensitiveRecognition
 import com.poppinzhang.natsuko.processing.recognizeSensitiveRegions
 import com.poppinzhang.natsuko.processing.SensitiveInfoDetector
 import com.poppinzhang.natsuko.processing.SensitiveRedactionProcessor
+import com.poppinzhang.natsuko.processing.RedactionStyleRenderer
 import com.poppinzhang.natsuko.processing.PdfToImagesProcessor
 import com.poppinzhang.natsuko.processing.VideoToGifProcessor
 import com.poppinzhang.natsuko.processing.DownloadTwitterImagesProcessor
@@ -1636,6 +1637,11 @@ class NatsukoViewModel @JvmOverloads constructor(
         mutableState.update { it.copy(redaction = review.copy(regions = review.regions.toMutableList().apply { removeAt(index) })) }
     }
 
+    fun updateRedactionStyle(review: RedactionState.Review, style: RedactionStyleRenderer) {
+        if (isBusy() || mutableState.value.redaction !== review) return
+        mutableState.update { it.copy(redaction = review.copy(style = style)) }
+    }
+
     fun exportRedaction(review: RedactionState.Review) {
         val state = mutableState.value
         if (isBusy() || state.screen != AppScreen.REDACTION_REVIEW || state.redaction !== review || review.regions.isEmpty()) return
@@ -1645,7 +1651,7 @@ class NatsukoViewModel @JvmOverloads constructor(
             try {
                 val artifact = withContext(Dispatchers.IO) {
                     val work = currentCoroutineContext()
-                    redactionProcessor.export(review.bitmap, review.regions) { work.ensureActive() }.also { unpublished = it }
+                    redactionProcessor.export(review.bitmap, review.regions, review.style) { work.ensureActive() }.also { unpublished = it }
                 }
                 mutableState.update {
                     it.copy(screen = AppScreen.RESULT, redaction = null, isProcessing = false, outcome = ProcessingOutcome(listOf(artifact)))

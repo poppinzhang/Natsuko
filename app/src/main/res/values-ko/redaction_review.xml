@@ -12,4 +12,27 @@
     <string name="redaction_review_image_description">검토할 이미지, %1$d × %2$d px</string>
     <string name="redaction_review_select">선택</string>
     <string name="redaction_review_reset_zoom">확대/축소 초기화</string>
+    <string name="redaction_review_style_label">가리기 스타일</string>
+    <string name="redaction_review_style_presets_description">스타일 프리셋</string>
+    <string name="redaction_review_category_solid">단색</string>
+    <string name="redaction_review_category_blur">흐림</string>
+    <string name="redaction_review_category_cute">귀여움</string>
+    <string name="redaction_review_style_solid_black">검정</string>
+    <string name="redaction_review_style_solid_white">흰색</string>
+    <string name="redaction_review_style_solid_red">빨강</string>
+    <string name="redaction_review_style_solid_blue">파랑</string>
+    <string name="redaction_review_style_solid_yellow">노랑</string>
+    <string name="redaction_review_style_blur_light">약하게</string>
+    <string name="redaction_review_style_blur_medium">보통</string>
+    <string name="redaction_review_style_blur_heavy">강하게</string>
+    <string name="redaction_review_style_blur_mosaic">모자이크</string>
+    <string name="redaction_review_style_blur_light_description">약하게 흐리기</string>
+    <string name="redaction_review_style_blur_medium_description">보통 흐리기</string>
+    <string name="redaction_review_style_blur_heavy_description">강하게 흐리기</string>
+    <string name="redaction_review_style_cute_blue_dots">하늘색 물방울</string>
+    <string name="redaction_review_style_cute_pink_dots">핑크 물방울</string>
+    <string name="redaction_review_style_cute_cream_hearts">크림 하트</string>
+    <string name="redaction_review_style_cute_cream_bandaid">크림 반창고</string>
+    <string name="redaction_review_style_cute_pencil_scribble">연필 덧칠</string>
+    <string name="redaction_review_style_cute_marker_scribble">마커 덧칠</string>
 </resources>

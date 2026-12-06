@@ -2,14 +2,37 @@
 <resources>
     <string name="redaction_review_notice">自動検出では見落としが生じることがあります。保存する前に画像全体を確認してください。</string>
     <plurals name="redaction_review_area_count">
-        <item quantity="other">%1$dか所を黒塗り</item>
+        <item quantity="other">%1$dか所をマスク</item>
     </plurals>
     <string name="redaction_review_area_required">保存するには1か所以上指定してください</string>
     <string name="redaction_review_area_position">範囲 %1$d/%2$d</string>
-    <string name="redaction_review_hint">画像上をドラッグすると範囲を黒塗りできます。範囲をタップして選択し、2本指で拡大や移動ができます。</string>
+    <string name="redaction_review_hint">画像上をドラッグすると範囲をマスクできます。範囲をタップして選択し、2本指で拡大や移動ができます。</string>
     <string name="redaction_review_undo_remove">取り除いた範囲を戻す</string>
-    <string name="redaction_review_save">黒塗りした画像を保存</string>
+    <string name="redaction_review_save">マスクした画像を保存</string>
     <string name="redaction_review_image_description">確認する画像、%1$d × %2$d px</string>
     <string name="redaction_review_select">選択</string>
     <string name="redaction_review_reset_zoom">ズームをリセット</string>
+    <string name="redaction_review_style_label">マスクのスタイル</string>
+    <string name="redaction_review_style_presets_description">スタイルプリセット</string>
+    <string name="redaction_review_category_solid">単色</string>
+    <string name="redaction_review_category_blur">ぼかし</string>
+    <string name="redaction_review_category_cute">かわいい</string>
+    <string name="redaction_review_style_solid_black">黒</string>
+    <string name="redaction_review_style_solid_white">白</string>
+    <string name="redaction_review_style_solid_red">赤</string>
+    <string name="redaction_review_style_solid_blue">青</string>
+    <string name="redaction_review_style_solid_yellow">黄</string>
+    <string name="redaction_review_style_blur_light">弱</string>
+    <string name="redaction_review_style_blur_medium">中</string>
+    <string name="redaction_review_style_blur_heavy">強</string>
+    <string name="redaction_review_style_blur_mosaic">モザイク</string>
+    <string name="redaction_review_style_blur_light_description">弱いぼかし</string>
+    <string name="redaction_review_style_blur_medium_description">中くらいのぼかし</string>
+    <string name="redaction_review_style_blur_heavy_description">強いぼかし</string>
+    <string name="redaction_review_style_cute_blue_dots">水色ドット</string>
+    <string name="redaction_review_style_cute_pink_dots">ピンクドット</string>
+    <string name="redaction_review_style_cute_cream_hearts">クリーム色のハート</string>
+    <string name="redaction_review_style_cute_cream_bandaid">クリーム色の絆創膏</string>
+    <string name="redaction_review_style_cute_pencil_scribble">鉛筆の消し線</string>
+    <string name="redaction_review_style_cute_marker_scribble">マーカー塗りつぶし</string>
 </resources>

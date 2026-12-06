@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.core.content.FileProvider
@@ -23,6 +24,7 @@ import com.poppinzhang.natsuko.data.OutputStoragePreferences
 import com.poppinzhang.natsuko.data.ShareImportParser
 import com.poppinzhang.natsuko.model.Feature
 import com.poppinzhang.natsuko.model.text
+import com.poppinzhang.natsuko.processing.RedactionStyleRegistry
 import com.poppinzhang.natsuko.processing.SensitiveRecognition
 import com.poppinzhang.natsuko.processing.SensitiveRedactionProcessor
 import com.poppinzhang.natsuko.processing.TextDetection
@@ -35,9 +37,14 @@ import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -305,6 +312,131 @@ class SensitiveRedactionWorkflowTest {
     }
 
     @Test
+    fun selectedBlueExportsExactPixelsAndDropsSourceMetadata() = runBlocking {
+        val file = image("private-blue.jpg", 64, 48)
+        val tag = "PRIVATE-BLUE-DESCRIPTION"
+        ExifInterface(file).apply {
+            setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, tag)
+            saveAttributes()
+        }
+        assertEquals(tag, ExifInterface(file).getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION))
+        val mask = Rect(4, 6, 41, 36)
+        val result = exportWithStyle(file, mask, "solid_blue") { output ->
+            for (y in mask.top until mask.bottom) for (x in mask.left until mask.right) {
+                assertEquals(0xFF1E88E5.toInt(), output.getPixel(x, y))
+            }
+        }
+        assertTrue(pngChunks(result).intersect(setOf("eXIf", "tEXt", "iTXt", "zTXt")).isEmpty())
+        assertFalse(result.readBytes().toString(Charsets.ISO_8859_1).contains(tag))
+    }
+
+    @Test
+    fun selectedFiltersSmoothOrBlockOnlyTheReviewedPattern() = runBlocking {
+        val mask = Rect(10, 8, 130, 68)
+        val edge = mask.left + 55 // Halfway through a ten-pixel mosaic block.
+        val source = patternedPng { x, y ->
+            when {
+                mask.contains(x, y) -> if (x < edge) Color.BLACK else Color.WHITE
+                (x + y) % 2 == 0 -> Color.TRANSPARENT
+                else -> 0x80FF00FF.toInt()
+            }
+        }
+        for (id in listOf("blur_medium", "blur_mosaic")) {
+            exportWithStyle(source, mask, id) { output ->
+                val y = mask.centerY()
+                assertEquals(Color.BLACK, output.getPixel(mask.left, y))
+                assertEquals(Color.WHITE, output.getPixel(mask.right - 1, y))
+                if (id == "blur_mosaic") {
+                    for (x in edge - 5 until edge + 5) assertEquals(Color.rgb(128, 128, 128), output.getPixel(x, y))
+                    assertEquals(Color.BLACK, output.getPixel(edge - 6, y))
+                    assertEquals(Color.WHITE, output.getPixel(edge + 5, y))
+                } else {
+                    var previous = 0
+                    for (x in edge - 5 until edge + 5) {
+                        val color = output.getPixel(x, y)
+                        val level = Color.red(color)
+                        assertTrue("Smooth transition at ($x,$y)", level in (previous + 1)..254)
+                        assertEquals(Color.rgb(level, level, level), color)
+                        previous = level
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun cuteExportsCoverEverySourcePixelIncludingTransparentCorners() = runBlocking {
+        val mask = Rect(10, 8, 120, 68)
+        val source = patternedPng { x, y ->
+            if ((x + y) % 2 == 0) Color.TRANSPARENT else Color.MAGENTA
+        }
+        for ((id, background) in listOf(
+            "cute_blue_dots" to 0xFF9FDED6.toInt(), "cute_pink_dots" to 0xFFF6B8C8.toInt(),
+            "cute_cream_hearts" to 0xFFFFF6E8.toInt(), "cute_cream_bandaid" to 0xFFFBF0CC.toInt(),
+            "cute_marker_scribble" to 0xFFF6F1E6.toInt(),
+            "cute_pencil_scribble" to 0xFFF2ECE0.toInt(),
+        )) {
+            exportWithStyle(source, mask, id) { output ->
+                val palette = mutableSetOf<Int>()
+                for (y in mask.top until mask.bottom) for (x in mask.left until mask.right) {
+                    val color = output.getPixel(x, y)
+                    assertEquals("Uncovered pixel in $id at ($x,$y)", 255, Color.alpha(color))
+                    assertTrue(color != Color.MAGENTA)
+                    palette += color
+                }
+                assertTrue("$id should draw its background and artwork", background in palette && palette.size > 1)
+                if (id == "cute_pencil_scribble") assertGraphitePalette(palette)
+                if (id == "cute_marker_scribble") {
+                    assertTrue("Export should preserve the marker texture", palette.size >= 8)
+                    assertTrue("Export should preserve dark ink at the turns",
+                        palette.any { Color.red(it) < 55 && Color.green(it) < 58 && Color.blue(it) < 68 })
+                }
+                if (id == "cute_cream_bandaid") {
+                    for (y in listOf(mask.top, mask.bottom - 1)) for (x in listOf(mask.left, mask.right - 1)) {
+                        assertEquals("Band-aid corner at ($x,$y)", background, output.getPixel(x, y))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun pencilSwatchAndMaskAreRepeatableWhileDrawingConcurrentlyOverDifferentSources() = runBlocking {
+        val pencil = checkNotNull(RedactionStyleRegistry.findById("cute_pencil_scribble"))
+        fun render(swatch: Boolean, background: Int): IntArray {
+            val w = if (swatch) 62 else 256
+            val h = if (swatch) 48 else 100
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(background)
+                if (swatch) pencil.renderSwatch(Canvas(bitmap), w.toFloat(), h.toFloat())
+                else {
+                    val rect = Rect(0, 0, w, h)
+                    pencil.renderMask(Canvas(bitmap), RectF(rect), bitmap, rect)
+                }
+                return IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        val start = CyclicBarrier(2)
+        val expected = listOf(true, false).associateWith { swatch ->
+            render(swatch, Color.TRANSPARENT).also {
+                assertTrue(it.all { pixel -> Color.alpha(pixel) == 255 })
+                assertTrue(0xFFF2ECE0.toInt() in it)
+                assertGraphitePalette(it.toSet())
+            }
+        }
+        expected.map { (swatch, pixels) ->
+            async(Dispatchers.IO) {
+                start.await(10, TimeUnit.SECONDS)
+                repeat(12) { assertArrayEquals(pixels, render(swatch, Color.MAGENTA)) }
+            }
+        }.awaitAll()
+        Unit
+    }
+
+    @Test
     fun animatedCorruptAndOversizedInputHaveLocalizedErrorsBeforeDetection() = runBlocking {
         val model = model { error("Detector should not run for invalid media") }
         val gif = File(fixtures, "animated.gif").apply {
@@ -377,6 +509,43 @@ class SensitiveRedactionWorkflowTest {
         model.acceptSelection(Feature.SENSITIVE_REDACTION, listOf(uri(file)))
     }
 
+    private fun patternedPng(colorAt: (Int, Int) -> Int): File {
+        val bitmap = Bitmap.createBitmap(140, 80, Bitmap.Config.ARGB_8888)
+        try {
+            for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) bitmap.setPixel(x, y, colorAt(x, y))
+            return File(fixtures, "pattern.png").also { file ->
+                file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private suspend fun exportWithStyle(source: File, mask: Rect, id: String, checkMask: (Bitmap) -> Unit): File {
+        val model = model { SensitiveRecognition(listOf(mask)) }
+        open(model, source)
+        val review = review(model)
+        val width = review.bitmap.width
+        val height = review.bitmap.height
+        val before = IntArray(width * height).also { review.bitmap.getPixels(it, 0, width, 0, 0, width, height) }
+        onMain { model.updateRedactionStyle(review, checkNotNull(RedactionStyleRegistry.findById(id))) }
+        val updated = review(model)
+        assertEquals(id, updated.style.id)
+        onMain { model.exportRedaction(updated) }
+        val file = output(model)
+        val output = BitmapFactory.decodeFile(file.absolutePath)
+        try {
+            assertEquals(width to height, output.width to output.height)
+            for (y in 0 until height) for (x in 0 until width) {
+                if (!mask.contains(x, y)) assertEquals("$id changed ($x,$y)", before[y * width + x], output.getPixel(x, y))
+            }
+            checkMask(output)
+        } finally {
+            output.recycle()
+        }
+        return file
+    }
+
     private suspend fun review(model: NatsukoViewModel): RedactionState.Review = withTimeout(10_000) {
         model.state.first { it.redaction is RedactionState.Review }.redaction as RedactionState.Review
     }
@@ -427,4 +596,14 @@ class SensitiveRedactionWorkflowTest {
 
     private fun uri(file: File): Uri = FileProvider.getUriForFile(app, "${BuildConfig.APPLICATION_ID}.files", file)
     private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)
+}
+
+internal fun assertGraphitePalette(palette: Set<Int>) {
+    assertTrue("The pencil grain should vary in tone", palette.size > 8)
+    assertTrue("The heavy pencil strokes should contain dark neutral graphite", palette.any { pixel ->
+        val r = Color.red(pixel)
+        val g = Color.green(pixel)
+        val b = Color.blue(pixel)
+        maxOf(r, g, b) < 95 && maxOf(r, g, b) - minOf(r, g, b) <= 20
+    })
 }

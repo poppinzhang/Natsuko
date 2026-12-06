@@ -25,12 +25,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.poppinzhang.natsuko.R
 import com.poppinzhang.natsuko.model.UiText
+import com.poppinzhang.natsuko.processing.RedactionStyleRegistry
+import com.poppinzhang.natsuko.processing.RedactionStyleRenderer
 
 sealed interface RedactionState {
     data object Loading : RedactionState
     data object Recognizing : RedactionState
     data class Failed(val message: UiText) : RedactionState
-    data class Review(val bitmap: Bitmap, val regions: List<Rect>, val notice: UiText?) : RedactionState
+    data class Review(
+        val bitmap: Bitmap,
+        val regions: List<Rect>,
+        val notice: UiText?,
+        val style: RedactionStyleRenderer = RedactionStyleRegistry.defaultStyle,
+    ) : RedactionState
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,6 +49,7 @@ internal fun RedactionWorkflowScreen(
     onAdd: (RedactionState.Review, Rect) -> Unit,
     onRemove: (RedactionState.Review, Int) -> Unit,
     onExport: (RedactionState.Review) -> Unit,
+    onStyleChange: (RedactionState.Review, RedactionStyleRenderer) -> Unit = { _, _ -> },
 ) {
     Scaffold(
         topBar = {
@@ -67,6 +75,8 @@ internal fun RedactionWorkflowScreen(
                     onAdd = { onAdd(state, it) },
                     onRemove = { onRemove(state, it) },
                     onExport = { onExport(state) },
+                    style = state.style,
+                    onStyleChange = { onStyleChange(state, it) },
                 )
             }
         } else {

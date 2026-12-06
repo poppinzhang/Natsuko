@@ -12,4 +12,27 @@
     <string name="redaction_review_image_description">待檢查的圖片（%1$d × %2$d px）</string>
     <string name="redaction_review_select">選取</string>
     <string name="redaction_review_reset_zoom">重置縮放</string>
+    <string name="redaction_review_style_label">遮蔽樣式</string>
+    <string name="redaction_review_style_presets_description">樣式預設</string>
+    <string name="redaction_review_category_solid">純色</string>
+    <string name="redaction_review_category_blur">模糊</string>
+    <string name="redaction_review_category_cute">可愛</string>
+    <string name="redaction_review_style_solid_black">黑色</string>
+    <string name="redaction_review_style_solid_white">白色</string>
+    <string name="redaction_review_style_solid_red">紅色</string>
+    <string name="redaction_review_style_solid_blue">藍色</string>
+    <string name="redaction_review_style_solid_yellow">黃色</string>
+    <string name="redaction_review_style_blur_light">輕度</string>
+    <string name="redaction_review_style_blur_medium">中度</string>
+    <string name="redaction_review_style_blur_heavy">重度</string>
+    <string name="redaction_review_style_blur_mosaic">馬賽克</string>
+    <string name="redaction_review_style_blur_light_description">輕度模糊</string>
+    <string name="redaction_review_style_blur_medium_description">中度模糊</string>
+    <string name="redaction_review_style_blur_heavy_description">重度模糊</string>
+    <string name="redaction_review_style_cute_blue_dots">藍底白點</string>
+    <string name="redaction_review_style_cute_pink_dots">粉底白點</string>
+    <string name="redaction_review_style_cute_cream_hearts">奶白底小紅心</string>
+    <string name="redaction_review_style_cute_cream_bandaid">奶黃OK繃</string>
+    <string name="redaction_review_style_cute_pencil_scribble">鉛筆劃除</string>
+    <string name="redaction_review_style_cute_marker_scribble">馬克筆塗改</string>
 </resources>

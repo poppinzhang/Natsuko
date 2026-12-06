@@ -2,7 +2,7 @@
 
 ## 概述与输入
 
-首页「图片编辑」分类的「敏感信息打码」（`Feature.SENSITIVE_REDACTION`）及分享入口 `SensitiveRedactionShare` 在应用进程内离线给出单张静态图片的敏感区域建议，经人工检查增删后，以不透明纯黑压平导出无原图元数据的 PNG。全程不联网，不依赖 Google Play 服务、ML Kit 或外部 OCR，识别文本与二维码载荷不写盘、不记日志。
+首页「图片编辑」分类的「敏感信息打码」（`Feature.SENSITIVE_REDACTION`）及分享入口 `SensitiveRedactionShare` 在应用进程内离线给出单张静态图片的敏感区域建议，经人工检查增删并选择遮挡样式（默认不透明纯黑 `#FF000000`，可选多色纯色、模糊／马赛克或可爱图案）后，压平导出无原图元数据的 PNG。全程不联网，不依赖 Google Play 服务、ML Kit 或外部 OCR，识别文本与二维码载荷不写盘、不记日志。
 
 - **单图导入**：多张图片分享去重过滤后先进入 `SingleImageChooserScreen` 显式选一张，不静默取首张，也不批量处理或自动导出。
 - **格式与上限**：通过系统 `ImageDecoder` 可靠支持静态 PNG 与 JPEG，其他静态图片格式取决于设备系统解码器。编码输入上限 **96 MiB**，最长边不超过 **8192 px**、总像素不超过 **1600 万**。
@@ -35,13 +35,22 @@
 
 ## 检查交互与异常降级
 
-检查页（`SensitiveRedactionScreen` / `SensitiveRedactionCanvas`）按统一比例展示旋正后的 `sRGB` 原图，遮盖框直接绘制为导出时的纯黑（仅框内侧绘辅助描边）；顶栏支持返回与「重新选择」（取消在途识别并使旧状态失效）。
+检查页（`SensitiveRedactionScreen` / `SensitiveRedactionCanvas`）按统一比例展示旋正后的 `sRGB` 原图，遮盖框直接按当前所选遮挡样式（默认不透明纯黑 `#FF000000`）实时裁剪绘制，与导出 PNG 保持一致且严格不改动框外像素；框内侧绘制多层高对比辅助描边，使已选中与未选中的遮盖框在浅色、深色、图案及模糊底面上均清晰可见，且辅助描边不越出遮盖框边界、不写入导出图片。顶栏支持返回与「重新选择」（取消在途识别并使旧状态失效）。
 
+- **遮挡样式**：检查页提供三类遮挡预设，切换后在实时预览与导出成品中同步生效：
+  - **纯色遮挡（Solid）**：黑色（默认，`#FF000000`）、白色、红色、蓝色、黄色。
+  - **模糊遮挡（Blur）**：轻度模糊、中度模糊（该分类默认）、重度模糊（纯 CPU 三遍可分离盒式模糊，严格限制在遮盖框内部像素采样，支持预乘 Alpha 防止边缘发暗）与马赛克（区域均值分块）。
+  - **可爱遮挡（Cute）**：蓝底白点（薄荷浅蓝 `#9FDED6` 错位白色波点）、粉底白点、奶白底小红心、奶黄创可贴（宽条／竖条／近方形双贴交叉自适应，底层不透明奶黄铺底避免圆角漏角）、马克笔涂改（不透明暖象牙白 `#F6F1E6` 纸底配炭黑宽笔触。细长区域沿长轴密集往返，方形和较宽的竖框分别用两行或三行交错叠涂。半透明笔迹保留深色纤维和断续纸纹，急折返处积墨更深。样式缩略图用九笔展示相同肌理）、铅笔划除（不透明暖素描纸 `#F2ECE0` 纸底配多层横向手绘石墨细笔触，叠加锐利的 `96 × 96` 纸齿与石墨颗粒纹理，带参差折返钩笔与零星挑笔短划。拖框时笔数按小数渐显以保持实时连续平滑，样式缩略图采用独立固定构图保持小尺寸清晰可辨）。
 - **手势与无障碍**：**单指拖动**（画面内 `>= 8dp`）新增向外取整的遮盖框并自动选中；**单指点按**（`12dp` 容差，重叠框优先面积最小者、其次最新者）选中框后可点「移除」并支持单步「撤销移除」；**双指捏合平移**最高放大 `8×`（第二指按下即放弃单指画框，放大查看不会误涂），双击切换 `3×`／`1×` 并提供「重置缩放」；TalkBack 暴露逐框选中与移除操作。
+- **打码与擦除交互动效**：单指拖动画框或点击「撤销移除」时播放短促笔尖涂抹动效（`210–270 ms`，按区域宽高比自适应 `1–3` 道笔触并顺应拖动方向，拖动中提供实时笔尖落点提示、涂抹时附清晰笔尖图示），在纯色、模糊／马赛克及可爱遮挡样式下均严格裁剪于遮盖框边界内显影，初始自动识别的候选框则直接静置展示；点击「移除」或触发 TalkBack 移除操作时立即更新逻辑状态（选中项、计数、保存按钮、「撤销移除」与无障碍语义），同时播放短促橡皮擦除动效（`250–290 ms`，按宽高比采用 `2` 道波纹条带擦拭或 `3–4` 道斜向擦拭，经 `BlendMode.DST_OUT` 擦露原图，配倾斜双色橡皮图示与轻量确定性橡皮屑），擦除中途点击「撤销移除」会即刻取消擦除并重新落笔涂回，退场中的模糊／马赛克框保留预览位图直至擦除完成；遵循减弱动态效果设置（`ValueAnimator.areAnimatorsEnabled()` 关闭或 `MotionDurationScale == 0` 时直接静置到位、不产生过渡动画帧），且仅在动效进行期间唤醒帧时钟。
 - 壁纸背景、横屏、圆形或被截断的头像，以及缺少其他聊天线索的单条图片消息都可能漏检。跨行文字、无标签外文姓名、缺少上下文或 OCR 误识的中文姓名、紧贴按钮的联系方式、手写字、侧脸和模糊的二维码也容易漏检。示例号码、近似人名的普通词语以及形似人脸或气泡的图案可能被误选。保存前可逐框核对、移除误选或补框。
 - **无命中与分阶段失败**：中文人名模型遇到超长行、超出单图推理预算或异常时跳过该部分推理，保留其余文字规则与视觉识别结果并提示文字识别未完成；二维码候选定位点超限时停止该窗口的二维码查找并继续处理后续窗口，保留已找到的人脸、二维码与文字，提示视觉识别未完成。单阶段异常保留另一阶段候选框并显示对应提示；双阶段均失败或无自动命中时仍进入检查页提示手动框选。至少保留一处有效框才可保存。
 
+### 扩展可爱／创意遮挡样式
+
+后续新增可爱或创意遮挡效果时，只需继承 `CreativeRedactionStyle`（覆写 `drawMotif` 即可自动继承不透明铺底、裁剪边界与原图坐标缩放，复杂手绘样式可像 `PencilScribbleRedactionStyle` 与 `PencilScribbleMath` 一样拆分渲染与纯数学几何／纹理计算）或直接实现 `RedactionStyleRenderer`（也可复用 `PolkaDotRedactionStyle`、`TiledHeartsRedactionStyle` 等内置样式），将其注册到 `RedactionStyleRegistry.cuteStyles`（`app/src/main/java/com/poppinzhang/natsuko/processing/RedactionStyleRenderer.kt`），并在五种语言的 `redaction_review.xml`（`values`、`values-zh`、`values-b+zh+Hant`、`values-ja`、`values-ko`）中补充本地化名称即可，无需修改检查页 UI、`ViewModel` 或导出处理器。
+
 ## 导出与验证
 
-- **纯黑压平与存储**：直接复制检查页持有的原方向 `sRGB` 位图（清除 `gainmap` 与 `density`，不重读源 URI），用关闭抗锯齿的不透明纯黑（`#FF000000`）覆盖遮盖框，经 `.part` 原子写入 `Pictures/Natsuko/SensitiveRedaction/<时间戳>/redacted-<UUID>.png`（取消时清理未完成文件），不含原文件名与 `eXIf`/`tEXt`/`zTXt`/`iTXt` 等原图元数据。可选保存至 `Download/Natsuko/SensitiveRedaction/` 或自定义目录同名子目录（见 [输出存储](output_storage.md)）。
-- **回归验证**覆盖字符规则与相邻字段、部分隐藏邮箱／手机号匹配与边界排除、独立字段标签右侧像素墨迹切分与单行 OCR 复核（完整覆盖掩码值且不侵占相邻操作按钮或其他设置行）、中文姓名／地址／验证码的真实 OCR 坐标、内置 LAC Lite `FP32` 纯 JVM 中文 `PER` 人名候选与同行字框映射及部分失败降级、跨条带重叠、深浅色纯色竖向聊天布局的左右整块头像与紧邻昵称几何定位（排除顶栏标题、平铺列表、截断边缘块与气泡／图片内容）、真实人像和二维码、画框与手势、辅助功能、分享导入、取消、原图被替换、导出像素与元数据，以及用户目录保存。运行 `testDebugUnitTest`（含 `SensitiveTextMatcherTest`、`LacPersonModelTest`、`ChatLayoutDetectorTest`）和 `connectedDebugAndroidTest`（含 `SensitiveInfoDetectorTest`、`SensitivePersonDetectionTest`、`SensitiveVisualDetectorTest`）。模型、两种 ABI 及声明的产物校验见 [内置 OCR 说明](../third_party/ocr/README.md) 与 [内置 LAC 说明](../third_party/lac/README.md)。
+- **压平导出与存储**：直接复制检查页持有的原方向 `sRGB` 位图（清除 `gainmap` 与 `density`，不重读源 URI），使用所选 `RedactionStyleRenderer`（默认关闭抗锯齿的不透明纯黑 `#FF000000`）严格在遮盖框边界内覆盖所选区域、不改动框外像素，经 `.part` 原子写入 `Pictures/Natsuko/SensitiveRedaction/<时间戳>/redacted-<UUID>.png`（取消时清理未完成文件），不含原文件名与 `eXIf`/`tEXt`/`zTXt`/`iTXt` 等原图元数据。可选保存至 `Download/Natsuko/SensitiveRedaction/` 或自定义目录同名子目录（见 [输出存储](output_storage.md)）。
+- **回归验证**覆盖字符规则与相邻字段、部分隐藏邮箱／手机号匹配与边界排除、独立字段标签右侧像素墨迹切分与单行 OCR 复核（完整覆盖掩码值且不侵占相邻操作按钮或其他设置行）、中文姓名／地址／验证码的真实 OCR 坐标、内置 LAC Lite `FP32` 纯 JVM 中文 `PER` 人名候选与同行字框映射及部分失败降级、跨条带重叠、深浅色纯色竖向聊天布局的左右整块头像与紧邻昵称几何定位（排除顶栏标题、平铺列表、截断边缘块与气泡／图片内容）、真实人像和二维码、画框与手势、打码与擦除动效、多遮挡样式预览与导出一致性及框外像素不变性、辅助功能、分享导入、取消、原图被替换、导出像素与元数据，以及用户目录保存。运行 `testDebugUnitTest`（含 `SensitiveTextMatcherTest`、`LacPersonModelTest`、`ChatLayoutDetectorTest`、`RedactionStyleRendererTest`、`SensitiveRedactionMotionTest`）和 `connectedDebugAndroidTest`（含 `SensitiveInfoDetectorTest`、`SensitivePersonDetectionTest`、`SensitiveVisualDetectorTest`，以及覆盖笔尖涂抹／橡皮擦除中间帧、擦除中途撤销与减弱动态效果的 `SensitiveRedactionScreenTest`）。模型、两种 ABI 及声明的产物校验见 [内置 OCR 说明](../third_party/ocr/README.md) 与 [内置 LAC 说明](../third_party/lac/README.md)。

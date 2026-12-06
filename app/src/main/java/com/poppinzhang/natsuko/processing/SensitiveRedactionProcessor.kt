@@ -4,11 +4,10 @@ import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
-import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
@@ -152,7 +151,12 @@ internal class SensitiveRedactionProcessor(
         }
     }
 
-    fun export(bitmap: Bitmap, regions: List<Rect>, checkpoint: () -> Unit): OutputArtifact {
+    fun export(
+        bitmap: Bitmap,
+        regions: List<Rect>,
+        style: RedactionStyleRenderer = RedactionStyleRegistry.defaultStyle,
+        checkpoint: () -> Unit,
+    ): OutputArtifact {
         checkpoint()
         val masks = regions.mapNotNull { clamp(it, bitmap) }
         requireText(masks.isNotEmpty()) { text(R.string.redaction_mask_required) }
@@ -160,13 +164,15 @@ internal class SensitiveRedactionProcessor(
             ?: throw LocalizedIOException(text(R.string.redaction_memory_limit))
         try {
             val canvas = Canvas(result)
-            val ink = Paint().apply {
-                color = Color.BLACK
-                isAntiAlias = false
-            }
-            masks.forEach {
+            masks.forEach { mask ->
                 checkpoint()
-                canvas.drawRect(it, ink)
+                val saved = canvas.save()
+                try {
+                    canvas.clipRect(mask)
+                    style.renderMask(canvas, RectF(mask), bitmap, mask)
+                } finally {
+                    canvas.restoreToCount(saved)
+                }
             }
             val directory = outputs.createRunDirectory(Feature.SENSITIVE_REDACTION)
             val output = File(directory, "redacted-${UUID.randomUUID()}.png")
