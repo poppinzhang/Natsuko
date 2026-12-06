@@ -7,9 +7,28 @@ import java.time.LocalDate
 internal object SensitiveTextMatcher {
     private const val ATOM = "[a-zA-Z0-9_%+'-]++"
     private const val LABEL = "[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+    private const val MASK = "*﹡✱✳•●·∙×"
+    private const val PHONE_MASK = "${MASK}Xx"
+    private const val LOCAL = "$ATOM(?: *\\. *$ATOM)*"
+    private const val HIDDEN = "[$MASK](?: *[$MASK]){0,15}"
+    // A lone leading bullet may introduce an ordinary address. A visible prefix or a
+    // second mask distinguishes a masked local part.
+    private const val MASKED_LOCAL = "(?:$LOCAL *|[$MASK] *)$HIDDEN(?: *$LOCAL)?"
+    private const val DOMAIN = "$LABEL(?: *\\. *$LABEL)* *\\. *[a-zA-Z]{2,63}"
     private val email = Regex(
-        """(?<![a-zA-Z0-9_%+.'@-])$ATOM(?: *\. *$ATOM)* *@ *$LABEL(?: *\. *$LABEL)* *\. *[a-zA-Z]{2,63}(?![a-zA-Z0-9_@-])""",
+        """(?<![a-zA-Z0-9_%+.'@-])(?:$MASKED_LOCAL|$LOCAL) *@ *$DOMAIN(?![a-zA-Z0-9_@-])""",
     )
+    private val separatedLocal = Regex("""^$LOCAL +(?=[$MASK])""")
+    private val emailFieldLabel = Regex("""(?:\be-?mail(?: +address)?|[邮郵] *箱|[邮郵] *件(?: *地 *址)?) *: *$""", RegexOption.IGNORE_CASE)
+    // Outside an explicit phone field, require an eleven-position mainland mobile with
+    // three visible prefix digits and two to four visible suffix digits.
+    private val maskedMobileTail = (2..4).joinToString("|") { visible ->
+        """(?:[$PHONE_MASK] *){${8 - visible}}(?:[0-9] *){${visible - 1}}[0-9]"""
+    }
+    private val maskedMobile = Regex(
+        """(?<![A-Za-z0-9_+$MASK-])(?:\+ *8 *6 *)?1 *[3-9] *[0-9] *(?:$maskedMobileTail)(?![A-Za-z0-9_$MASK-])""",
+    )
+    private val maskedPhoneField = Regex("""(?:\+[0-9]{1,3})?[0-9]{2,4}-?[$PHONE_MASK]{2,9}-?[0-9]{1,4}""")
     private val number = Regex("""[+(0-9][0-9 ().-]*[0-9Xx]""")
     private val numericSeparators = Regex("""[ ().-]""")
     private val mobileChina = Regex("""(?:86)?1[3-9][0-9]{9}""")
@@ -30,18 +49,20 @@ internal object SensitiveTextMatcher {
     private val idWeights = intArrayOf(7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
 
     fun ranges(line: String): List<IntRange> {
-        val text = buildString(line.length) {
-            for (ch in line) append(
-                when {
-                    ch in '！'..'～' -> (ch.code - 0xfee0).toChar()
-                    ch in "‐‑‒–—−" -> '-'
-                    ch.isWhitespace() -> ' '
-                    else -> ch
-                },
-            )
-        }
-        val emails = email.findAll(text).map { it.range }.toList()
+        val text = normalized(line)
+        val emails = email.findAll(text).mapNotNull { match ->
+            val separate = separatedLocal.find(match.value)
+            val start = match.range.first
+            // Without a label, the word before a spaced mask could be an instruction or a
+            // field name ("Send ****23@..." / "Email ****23@..."). Retry from the mask.
+            if (separate != null && !emailFieldLabel.containsMatchIn(text.substring(maxOf(0, start - 32), start))) {
+                email.find(match.value, separate.range.last + 1)?.let { start + it.range.first..match.range.last }
+            } else match.range
+        }.toList()
         val matches = emails.toMutableList()
+        for (match in maskedMobile.findAll(text)) {
+            if (emails.none { match.range.first in it }) matches += match.range
+        }
         for (run in number.findAll(text)) {
             val prefix = text.substring(maxOf(0, run.range.first - 24), run.range.first)
             for (range in numberRanges(run.value, run.range.first, phoneLabel.containsMatchIn(prefix))) {
@@ -51,6 +72,24 @@ internal object SensitiveTextMatcher {
         }
         matches += LabeledSensitiveFields.ranges(line)
         return matches.distinct().sortedBy { it.first }
+    }
+
+    // Spaces from a second OCR pass may occur anywhere in an isolated printed value.
+    fun isContactField(value: String, phone: Boolean): Boolean {
+        val compact = normalized(value).replace(" ", "")
+        return if (phone) compact.length >= 8 && maskedPhoneField.matches(compact)
+        else email.matches(compact)
+    }
+
+    private fun normalized(line: String) = buildString(line.length) {
+        for (ch in line) append(
+            when {
+                ch in '！'..'～' -> (ch.code - 0xfee0).toChar()
+                ch in "‐‑‒–—−" -> '-'
+                ch.isWhitespace() -> ' '
+                else -> ch
+            },
+        )
     }
 
     // OCR inserts spaces inside identifiers and between adjacent fields. Try the longest

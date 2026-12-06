@@ -17,7 +17,7 @@
     <string name="redaction_recognizing">正在设备上识别敏感信息…</string>
     <string name="redaction_no_detections">未自动识别出需要打码的区域。</string>
     <string name="redaction_text_failed">文字识别未能完成。请检查图片，手动标记敏感文字。</string>
-    <string name="redaction_visuals_failed">人脸和二维码识别未能完成。请检查图片，手动标记人脸和二维码。</string>
+    <string name="redaction_visuals_failed">部分图像识别未能完成。请检查人脸、二维码、聊天头像和昵称，手动框选遗漏处。</string>
     <string name="redaction_recognition_failed">自动识别未能完成。请检查图片，手动标记要遮盖的区域。</string>
     <string name="redaction_pixel_limit">请选择总像素不超过 1600 万且最长边不超过 8192 像素的图片。</string>
     <string name="redaction_input_size_limit">请选择不超过 96 MiB 的图片文件。</string>

@@ -38,6 +38,7 @@ internal data class VisualDetection(val regions: List<Rect>, val incomplete: Boo
 
 /** Offline suggestions in the caller's oriented bitmap coordinates, with exclusive right/bottom. */
 internal suspend fun detectSensitiveVisuals(bitmap: Bitmap): VisualDetection = withContext(Dispatchers.Default) {
+    val chat = detectChatRegions(bitmap)
     val faces = mutableListOf<Rect>()
     val codes = mutableListOf<Rect>()
     // All detail windows have the same dimensions. Reuse the native face detector at each scale.
@@ -82,7 +83,44 @@ internal suspend fun detectSensitiveVisuals(bitmap: Bitmap): VisualDetection = w
             sample.recycle()
         }
     }
-    VisualDetection(faces + codes, incomplete)
+    // A face in a message or a thumbnail near the composer still needs its own mask.
+    val otherFaces = faces.filterNot { face ->
+        chat.composerButtons?.contains(face) == true || chat.masks.any { it.contains(face) }
+    }
+    VisualDetection(chat.masks + otherFaces + codes, incomplete)
+}
+
+private data class ChatRegions(val masks: List<Rect> = emptyList(), val composerButtons: Rect? = null)
+
+private suspend fun detectChatRegions(bitmap: Bitmap): ChatRegions {
+    if (bitmap.width < 120 || bitmap.height < bitmap.width) return ChatRegions()
+    // Preserve the whole conversation for cross-row evidence, including on scrolling captures.
+    val scale = minOf(1.0, 448.0 / bitmap.width, 4096.0 / bitmap.height)
+    val width = (bitmap.width * scale).roundToInt()
+    if (width < 120) return ChatRegions()
+    val height = (bitmap.height * scale).roundToInt()
+    val sample = bitmap.visualSample(Rect(0, 0, bitmap.width, bitmap.height), width, height)
+    try {
+        val context = currentCoroutineContext()
+        val layout = findChatLayout(width, height, { y, row ->
+            sample.getPixels(row, 0, width, 0, y, width, 1)
+        }, context::ensureActive)
+        // Cover antialiased edges lost in the sample without extending into the adjacent bubble.
+        fun map(box: ChatBox) = Rect(
+            floor((box.left - 1) * bitmap.width.toDouble() / width).toInt().coerceAtLeast(0),
+            floor((box.top - 1) * bitmap.height.toDouble() / height).toInt().coerceAtLeast(0),
+            ceil((box.right + 1) * bitmap.width.toDouble() / width).toInt().coerceAtMost(bitmap.width),
+            ceil((box.bottom + 1) * bitmap.height.toDouble() / height).toInt().coerceAtMost(bitmap.height),
+        )
+        val masks = layout.identities.flatMap { listOfNotNull(map(it.avatar), it.nickname?.let(::map)) }
+        // Only the small controls to the right of a confirmed input field resemble the smiley.
+        val buttons = layout.composerTop?.let { top ->
+            map(ChatBox(width * 3 / 4, top, width, minOf(height, top + width / 5)))
+        }
+        return ChatRegions(masks, buttons)
+    } finally {
+        sample.recycle()
+    }
 }
 
 private fun visualWindows(width: Int, height: Int): List<Rect> = buildList {

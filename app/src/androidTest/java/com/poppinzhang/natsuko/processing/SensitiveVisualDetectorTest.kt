@@ -22,6 +22,69 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SensitiveVisualDetectorTest {
     @Test
+    fun mapsTheAvatarAndNicknameBesideABubbleAndTheAvatarBesideAPhotoBackToSourcePixels() = runBlocking {
+        val bitmap = Bitmap.createBitmap(1003, 2209, Bitmap.Config.ARGB_8888)
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val face = assets.open("redaction/frontal-face.jpg").use { BitmapFactory.decodeStream(it)!! }
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.rgb(237, 237, 237))
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            fun block(box: Rect, color: Int, radius: Float = 0f) {
+                paint.color = color
+                canvas.drawRoundRect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(),
+                    box.bottom.toFloat(), radius, radius, paint)
+            }
+            val left = Rect(29, 515, 129, 615)
+            val right = Rect(874, 1394, 974, 1494)
+            for (tile in listOf(left, right)) {
+                block(tile, Color.rgb(75, 120, 137), 9f)
+                block(Rect(tile.left + 12, tile.top + 23, tile.right - 8, tile.bottom - 18), Color.MAGENTA)
+            }
+            paint.color = Color.DKGRAY
+            paint.textSize = 32f
+            val name = "Group alias"
+            val label = Rect()
+            paint.getTextBounds(name, 0, name.length, label)
+            label.offset(160, 548)
+            canvas.drawText(name, 160f, 548f, paint)
+            val bubble = Rect(155, 565, 510, 673)
+            block(bubble, Color.WHITE, 9f)
+            paint.color = Color.WHITE
+            canvas.drawPath(android.graphics.Path().apply {
+                moveTo(156f, 595f)
+                lineTo(141f, 608f)
+                lineTo(156f, 621f)
+                close()
+            }, paint)
+            block(Rect(183, 602, 243, 615), Color.BLACK)
+            val photo = Rect(545, 1394, 848, 1610)
+            block(photo, Color.rgb(91, 134, 121), 8f)
+            canvas.drawBitmap(face, null, Rect(560, 1405, 722, 1589), null)
+            // The same face is used for the message, an attachment preview and the
+            // right-hand control. The two photos should retain independent face boxes.
+            block(Rect(0, 1980, 1003, 2209), Color.rgb(247, 247, 247))
+            block(Rect(140, 1997, 782, 2183), Color.WHITE, 8f)
+            block(Rect(38, 2024, 72, 2117), Color.DKGRAY, 8f)
+            canvas.drawBitmap(face, null, Rect(420, 1999, 582, 2183), null)
+            canvas.drawBitmap(face, null, Rect(820, 1999, 982, 2183), null)
+            val generation = bitmap.generationId
+            val detected = detectSensitiveVisuals(bitmap)
+            assertFalse(detected.incomplete)
+            val boxes = detected.regions
+            assertEquals("Expected two avatars, one nickname and two photo faces: $boxes", 5, boxes.size)
+            for (expected in listOf(left, right, label, Rect(614, 1468, 670, 1534), Rect(474, 2062, 530, 2128))) {
+                assertTrue("Should fully cover $expected in source coordinates: $boxes", boxes.any { it.contains(expected) })
+            }
+            assertTrue(boxes.none { it.contains(photo) || Rect.intersects(it, bubble) || it.contains(900, 2080) })
+            assertEquals(generation, bitmap.generationId)
+        } finally {
+            face.recycle()
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun coversFrontalFaceFromForeheadToChin() = runBlocking {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val photo = assets.open("redaction/frontal-face.jpg").use { BitmapFactory.decodeStream(it)!! }
