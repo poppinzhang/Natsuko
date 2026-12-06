@@ -17,7 +17,7 @@
     <string name="redaction_recognizing">端末上で機密情報を検出しています…</string>
     <string name="redaction_no_detections">自動検出された範囲はありません。</string>
     <string name="redaction_text_failed">文字の検出を完了できませんでした。画像を確認し、隠したい文字を手動で指定してください。</string>
-    <string name="redaction_visuals_failed">顔とQRコードの検出を完了できませんでした。画像を確認し、顔やQRコードを手動で指定してください。</string>
+    <string name="redaction_visuals_failed">画像の検出処理を一部完了できませんでした。顔やQRコード、チャットのアイコンやニックネームを確認し、見落としがあれば手動で囲んでください。</string>
     <string name="redaction_recognition_failed">自動検出を完了できませんでした。画像を確認し、隠したい箇所を手動で指定してください。</string>
     <string name="redaction_pixel_limit">1600万画素以下で、長辺が8192ピクセル以下の画像を選択してください。</string>
     <string name="redaction_input_size_limit">96 MiB以下の画像ファイルを選択してください。</string>

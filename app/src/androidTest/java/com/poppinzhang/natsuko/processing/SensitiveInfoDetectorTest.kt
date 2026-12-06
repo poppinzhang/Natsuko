@@ -16,6 +16,54 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SensitiveInfoDetectorTest {
     @Test
+    fun accountSettingsCoverCompleteMaskedValuesAndExcludeActionsAndOtherRows() = runBlocking {
+        val bitmap = Bitmap.createBitmap(1040, 1800, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 34f
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            }
+            fun draw(text: String, x: Int, baseline: Int, color: Int): Rect {
+                paint.color = color
+                canvas.drawText(text, x.toFloat(), baseline.toFloat(), paint)
+                return Rect().also {
+                    paint.getTextBounds(text, 0, text.length, it)
+                    it.offset(x, baseline)
+                }
+            }
+            val muted = Color.rgb(112, 112, 112)
+            val link = Color.rgb(38, 97, 193)
+            val other = listOf(
+                draw("订单号", 40, 700, Color.BLACK),
+                draw("090****0364", 688, 700, muted),
+                draw("电话", 40, 920, Color.BLACK),
+                draw("邮箱", 40, 1140, Color.BLACK),
+                draw("手机号码", 40, 1350, Color.BLACK),
+                draw("绑定", 930, 1350, link),
+                draw("应用版本", 40, 1540, Color.BLACK),
+                draw("3.2.0", 880, 1540, muted),
+                draw("账户状态", 40, 1680, Color.BLACK),
+                draw("未绑定", 840, 1680, muted),
+            )
+            // Only the focused, labeled pass can accept this national prefix. The same
+            // characters in the order-number row must remain visible.
+            val labeledPhone = draw("090****0364", 688, 920, muted)
+            val email = draw("sky*******042@sample.org", 420, 1140, muted)
+            val phone = draw("137******08", 688, 1350, muted)
+            val boxes = SensitiveInfoDetector(InstrumentationRegistry.getInstrumentation().targetContext).detect(bitmap)
+            for (value in listOf(email, phone, labeledPhone)) {
+                assertTrue("Missing complete value at $value, regions=$boxes", boxes.count { it.contains(value) } == 1)
+            }
+            assertTrue("Neighboring text covered: $boxes", boxes.none { box -> other.any { Rect.intersects(box, it) } })
+            assertTrue("Unexpected or partial region: $boxes", boxes.size == 3)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
     fun bundledChineseModelMapsLabeledValuesBackToTheirPixels() = runBlocking {
         val bitmap = Bitmap.createBitmap(980, 480, Bitmap.Config.ARGB_8888)
         try {

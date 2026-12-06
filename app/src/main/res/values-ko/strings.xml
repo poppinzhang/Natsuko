@@ -17,7 +17,7 @@
     <string name="redaction_recognizing">기기에서 민감 정보를 찾는 중…</string>
     <string name="redaction_no_detections">자동으로 찾은 영역이 없습니다.</string>
     <string name="redaction_text_failed">텍스트 감지를 완료하지 못했습니다. 이미지를 확인하고 민감한 텍스트를 직접 표시하세요.</string>
-    <string name="redaction_visuals_failed">얼굴과 QR 코드 감지를 완료하지 못했습니다. 이미지를 확인하고 얼굴과 QR 코드를 직접 표시하세요.</string>
+    <string name="redaction_visuals_failed">일부 이미지 요소를 확인하지 못했습니다. 얼굴, QR 코드, 채팅 프로필 사진과 닉네임을 확인하고 빠진 부분을 직접 표시하세요.</string>
     <string name="redaction_recognition_failed">자동 감지를 완료하지 못했습니다. 이미지를 확인하고 가릴 영역을 직접 표시하세요.</string>
     <string name="redaction_pixel_limit">총 1,600만 픽셀 이하이고 가장 긴 변이 8192픽셀 이하인 이미지를 선택하세요.</string>
     <string name="redaction_input_size_limit">96MiB 이하의 이미지 파일을 선택하세요.</string>

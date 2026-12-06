@@ -107,25 +107,30 @@ class SensitiveInfoDetector(context: Context) {
             val tile = renderTile(bitmap, source, width, height)
             try {
                 engine.setImage(tile)
-            } finally {
-                if (tile !== bitmap) tile.recycle()
-            }
-            job.ensureActive()
-            val recognized = engine.getHOCRText(0)
-            job.ensureActive()
-            check(recognized != null) { "OCR did not complete" }
-            val iterator = engine.resultIterator
-            if (iterator != null) {
-                try {
-                    for (box in matchedBoxes(iterator, job)) {
-                        val mapped = mapToSource(box, source, width, height, bitmap.height)
-                        // Overlapping strips can see the same line twice.
-                        val previous = found.findLast { similarBox(it, mapped) }
-                        if (previous == null) found.add(mapped) else previous.union(mapped)
-                    }
+                job.ensureActive()
+                check(engine.getHOCRText(0) != null) { "OCR did not complete" }
+                job.ensureActive()
+                val fields = mutableListOf<ContactField>()
+                val iterator = engine.resultIterator
+                val boxes = if (iterator == null) mutableListOf() else try {
+                    matchedBoxes(iterator, fields, job)
                 } finally {
                     iterator.delete()
                 }
+                for (field in fields) {
+                    job.ensureActive()
+                    val ink = field.valueInk(tile) ?: continue
+                    if (boxes.any { it.contains(ink) }) continue
+                    if (recognizeContactField(engine, field, ink, width, height, job)) boxes.add(ink)
+                }
+                for (box in boxes) {
+                    val mapped = mapToSource(box, source, width, height, bitmap.height)
+                    // Overlapping strips and the focused pass can see the same value twice.
+                    val previous = found.findLast { similarBox(it, mapped) }
+                    if (previous == null) found.add(mapped) else previous.union(mapped)
+                }
+            } finally {
+                if (tile !== bitmap) tile.recycle()
             }
             engine.clear()
             if (bottom == bitmap.height) break
@@ -144,12 +149,37 @@ class SensitiveInfoDetector(context: Context) {
         return tile
     }
 
-    private fun matchedBoxes(iterator: ResultIterator, job: Job): List<Rect> {
+    private fun recognizeContactField(
+        engine: TessBaseAPI, field: ContactField, ink: Rect, width: Int, height: Int, job: Job,
+    ): Boolean {
+        // Asterisks and the last few digits are readily confused with letters or dropped in a
+        // sparse block. Retry only this isolated cell, with enough margin to recognize its edges.
+        val pad = maxOf(2, ink.height() / 4)
+        val area = Rect(ink).apply {
+            inset(-pad, -pad)
+            intersect(0, 0, width, height)
+        }
+        engine.setRectangle(area)
+        engine.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_LINE
+        if (field.phone) engine.setVariable("tessedit_char_whitelist", "0123456789+*-×Xx•●·∙﹡✱✳")
+        return try {
+            if (engine.getHOCRText(0) == null) return false
+            job.ensureActive()
+            SensitiveTextMatcher.isContactField(engine.getUTF8Text().orEmpty(), field.phone)
+        } finally {
+            if (field.phone) engine.setVariable("tessedit_char_whitelist", "")
+            engine.pageSegMode = TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT
+        }
+    }
+
+    private fun matchedBoxes(iterator: ResultIterator, fields: MutableList<ContactField>, job: Job): MutableList<Rect> {
         val result = mutableListOf<Rect>()
         val line = StringBuilder()
         val boxes = mutableListOf<Rect?>()
         fun finishLine() {
-            for (range in SensitiveTextMatcher.ranges(line.toString())) {
+            val text = line.toString()
+            ContactField.fromLine(text, boxes)?.let(fields::add)
+            for (range in SensitiveTextMatcher.ranges(text)) {
                 val box = Rect()
                 for (i in range) boxes[i]?.let { box.union(it) }
                 if (!box.isEmpty) result.add(box)

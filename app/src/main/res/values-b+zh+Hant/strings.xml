@@ -17,7 +17,7 @@
     <string name="redaction_recognizing">正在裝置上辨識敏感資訊…</string>
     <string name="redaction_no_detections">未自動辨識出需要遮蔽的區域。</string>
     <string name="redaction_text_failed">文字辨識未能完成。請檢查圖片，手動標記敏感文字。</string>
-    <string name="redaction_visuals_failed">人臉和 QR Code 辨識未能完成。請檢查圖片，手動標記人臉和 QR Code。</string>
+    <string name="redaction_visuals_failed">部分影像辨識未能完成。請檢查人臉、QR Code、聊天頭像及暱稱，手動框選遺漏處。</string>
     <string name="redaction_recognition_failed">自動辨識未能完成。請檢查圖片，手動標記要遮蔽的區域。</string>
     <string name="redaction_pixel_limit">請選擇總像素不超過 1600 萬且最長邊不超過 8192 像素的圖片。</string>
     <string name="redaction_input_size_limit">請選擇不超過 96 MiB 的圖片檔案。</string>

@@ -1,6 +1,8 @@
 package com.poppinzhang.natsuko.processing
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SensitiveTextMatcherTest {
@@ -68,5 +70,39 @@ class SensitiveTextMatcherTest {
         matches("Invalid: id@-example.org, a..b@nowhere, b@.com")
         matches("收件人：李芳，电话：13812345678", "李芳", "13812345678")
         matches("Total 10.99, tracking 20251206120000")
+    }
+
+    @Test
+    fun emailListMarkersAndFieldLabelsStayOutsideTheAddress() {
+        matches("•team@example.org", "team@example.org")
+        matches("*team@example.org*", "team@example.org")
+        matches("Email address ****23@example.org", "****23@example.org")
+        matches("Email ****23@example.org", "****23@example.org")
+        matches("Send ****42@example.org", "****42@example.org")
+        matches("To *team@example.org", "team@example.org")
+        matches("to a*b@example.org", "a*b@example.org")
+    }
+
+    @Test
+    fun maskedContactsIncludeBothEndsAndKeepOriginalOffsets() {
+        matches("邮箱：sky ＊ ＊ ＊ ０２ ＠ sample . example，更换", "sky ＊ ＊ ＊ ０２ ＠ sample . example")
+        matches("Email: k•••@mail.example.org | Change", "k•••@mail.example.org")
+        matches("手机号码：１３８＊＊＊＊＊＊０７ 更换", "１３８＊＊＊＊＊＊０７")
+        matches("手机：+86 137 x x x x 0482 | Edit", "+86 137 x x x x 0482")
+        matches("138******07 42", "138******07")
+        matches("138****0123@example.org", "138****0123@example.org")
+        matches("SN138****0123Z  099****0012  138***23  sku-138****1234")
+        matches("Status: *** | ID: AB****1234 | Rating: **** | Host: example.org")
+    }
+
+    @Test
+    fun isolatedLabeledCellToleratesOcrWordSplitsAndOneRemainingTailDigit() {
+        assertTrue(SensitiveTextMatcher.isContactField("sk y *** 04 @ sa mple .org", phone = false))
+        assertTrue(SensitiveTextMatcher.isContactField("150 ＊＊＊ ＊＊＊ ０", phone = true))
+        assertFalse(SensitiveTextMatcher.isContactField("******", phone = true))
+        assertFalse(SensitiveTextMatcher.isContactField("123456", phone = true))
+        assertFalse(SensitiveTextMatcher.isContactField("12××4", phone = true))
+        assertFalse(SensitiveTextMatcher.isContactField("155****1234Edit", phone = true))
+        assertFalse(SensitiveTextMatcher.isContactField("sample.org", phone = false))
     }
 }
