@@ -61,7 +61,8 @@ class FeatureOrderPreferencesTest {
         assertTrue(rawPreferences.edit().putString("order", ids).commit())
         assertEquals(FeatureOrder.default, preferences.read())
         assertTrue(rawPreferences.edit().putString("order", "v2:$ids").commit())
-        val expected = oldDefault.sortedBy(Feature::category)
+        // Image watermarking was added after the v2 format, so it joins the end of the image tools.
+        val expected = (oldDefault + Feature.ADD_WATERMARK).sortedBy(Feature::category)
         assertEquals(expected, FeatureOrderPreferences(context).read())
         assertEquals(expected, preferences.write(oldDefault))
         assertEquals(expected, FeatureOrderPreferences(context).read())
@@ -74,7 +75,7 @@ class FeatureOrderPreferencesTest {
         val ids = "PDF_TO_IMAGES,COPY_LOCATION,DOWNLOAD_TWITTER_VIDEO,deleted,COPY_LOCATION,IMAGE_SPLIT"
         val expected = listOf(
             Feature.COPY_LOCATION, Feature.IMAGE_SPLIT, Feature.IMAGE_MERGE,
-            Feature.IMAGE_ADJUSTMENT, Feature.CROP_BLACK_BORDER, Feature.SENSITIVE_REDACTION,
+            Feature.IMAGE_ADJUSTMENT, Feature.CROP_BLACK_BORDER, Feature.SENSITIVE_REDACTION, Feature.ADD_WATERMARK,
             Feature.PDF_TO_IMAGES, Feature.IMAGES_TO_PDF,
             Feature.VIDEO_TO_GIF,
             Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES,

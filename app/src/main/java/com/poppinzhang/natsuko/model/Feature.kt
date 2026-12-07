@@ -21,6 +21,7 @@ enum class Feature(
     CROP_BLACK_BORDER(FeatureCategory.IMAGE, R.string.feature_crop_black_border, "CropBlackBorder"),
     SENSITIVE_REDACTION(FeatureCategory.IMAGE, R.string.feature_sensitive_redaction, "SensitiveRedaction"),
     COPY_LOCATION(FeatureCategory.IMAGE, R.string.feature_copy_location, "CopyLocation"),
+    ADD_WATERMARK(FeatureCategory.IMAGE, R.string.feature_add_watermark, "AddWatermark"),
     IMAGES_TO_PDF(FeatureCategory.PDF, R.string.feature_images_to_pdf, "ImagesToPdf"),
     PDF_TO_IMAGES(FeatureCategory.PDF, R.string.feature_pdf_to_images, "PdfToImages"),
     VIDEO_TO_GIF(FeatureCategory.VIDEO, R.string.feature_video_to_gif, "VideoToGif"),
@@ -40,6 +41,7 @@ enum class Feature(
             className?.endsWith("ImageAdjustmentShare") == true -> IMAGE_ADJUSTMENT
             className?.endsWith("ImageSplitShare") == true -> IMAGE_SPLIT
             className?.endsWith("SensitiveRedactionShare") == true -> SENSITIVE_REDACTION
+            className?.endsWith("AddWatermarkShare") == true -> ADD_WATERMARK
             else -> null
         }
     }

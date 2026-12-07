@@ -16,6 +16,7 @@ class FeatureOrderTest {
                 Feature.CROP_BLACK_BORDER,
                 Feature.SENSITIVE_REDACTION,
                 Feature.COPY_LOCATION,
+                Feature.ADD_WATERMARK,
             ),
             FeatureCategory.PDF to listOf(Feature.IMAGES_TO_PDF, Feature.PDF_TO_IMAGES),
             FeatureCategory.VIDEO to listOf(Feature.VIDEO_TO_GIF),
@@ -67,13 +68,23 @@ class FeatureOrderTest {
         )
         val expected = listOf(
             Feature.COPY_LOCATION, Feature.IMAGE_ADJUSTMENT, Feature.IMAGE_SPLIT,
-            Feature.IMAGE_MERGE, Feature.CROP_BLACK_BORDER, Feature.SENSITIVE_REDACTION,
+            Feature.IMAGE_MERGE, Feature.CROP_BLACK_BORDER, Feature.SENSITIVE_REDACTION, Feature.ADD_WATERMARK,
             Feature.PDF_TO_IMAGES, Feature.IMAGES_TO_PDF,
             Feature.VIDEO_TO_GIF,
             Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES,
         )
         assertEquals(expected, FeatureOrder.restore(ids))
         assertEquals(expected, FeatureOrder.restoreLegacy(ids))
+    }
+
+    @Test
+    fun customOrderSavedBeforeWatermarkingAppendsItToTheEndOfImageTools() {
+        val saved = custom.filterNot { it == Feature.ADD_WATERMARK }
+        val restored = FeatureOrder.restore(saved.map(Feature::name))
+        val images = restored.filter { it.category == FeatureCategory.IMAGE }
+
+        assertEquals(saved.filter { it.category == FeatureCategory.IMAGE } + Feature.ADD_WATERMARK, images)
+        assertEquals(saved.filterNot { it.category == FeatureCategory.IMAGE }, restored.filterNot { it.category == FeatureCategory.IMAGE })
     }
 
     @Test

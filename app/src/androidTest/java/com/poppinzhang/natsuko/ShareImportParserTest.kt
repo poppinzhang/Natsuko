@@ -66,6 +66,31 @@ class ShareImportParserTest {
     }
 
     @Test
+    fun routesSingleSharedImageToAddWatermark() {
+        val uri = Uri.parse("content://tests/photo.jpg")
+        val intent = Intent(Intent.ACTION_SEND)
+            .setComponent(ComponentName("com.poppinzhang.natsuko", "com.poppinzhang.natsuko.share.AddWatermarkShare"))
+            .putExtra(Intent.EXTRA_STREAM, uri)
+
+        assertEquals(Feature.ADD_WATERMARK, ShareImportParser.feature(intent))
+        assertEquals(listOf(uri), ShareImportParser.uris(intent))
+    }
+
+    @Test
+    fun routesMultipleSharedImagesToAddWatermarkWithoutDuplicates() {
+        val first = Uri.parse("content://tests/first.png")
+        val second = Uri.parse("content://tests/second.heic")
+        val third = Uri.parse("content://tests/third.webp")
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE)
+            .setComponent(ComponentName("com.poppinzhang.natsuko", "com.poppinzhang.natsuko.share.AddWatermarkShare"))
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(first, second, first, third))
+        intent.clipData = ClipData.newRawUri("Images", second)
+
+        assertEquals(Feature.ADD_WATERMARK, ShareImportParser.feature(intent))
+        assertEquals(listOf(second, first, third), ShareImportParser.uris(intent))
+    }
+
+    @Test
     fun routesLocationSourceShareIncludingRawFiles() {
         val first = Uri.parse("content://tests/source.cr3")
         val second = Uri.parse("content://tests/source.nef")

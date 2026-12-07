@@ -217,8 +217,9 @@ class HomeFeatureOrderWorkflowTest {
         recreateHome()
         list.performScrollToKey(thirdFeature.name)
         val pdfHeading = bounds("home-section-PDF")
-        assertAbove(moving, Feature.COPY_LOCATION)
-        assertTrue(bounds(tag(Feature.COPY_LOCATION)).bottom <= pdfHeading.top)
+        val lastImage = imageFeatures.last()
+        assertAbove(moving, lastImage)
+        assertTrue(bounds(tag(lastImage)).bottom <= pdfHeading.top)
         assertTrue(pdfHeading.bottom <= bounds(tag(target)).top)
     }
 

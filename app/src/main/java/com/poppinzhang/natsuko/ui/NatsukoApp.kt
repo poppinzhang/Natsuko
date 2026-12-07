@@ -183,6 +183,9 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
     val redactionPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { viewModel.acceptSelection(Feature.SENSITIVE_REDACTION, listOf(it)) }
     }
+    val watermarkPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 100),
+    ) { viewModel.acceptSelection(Feature.ADD_WATERMARK, it) }
     val locationSourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.importLocationSources(listOf(it)) }
     }
@@ -241,6 +244,13 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
             Feature.IMAGE_ADJUSTMENT -> adjustmentPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             Feature.SENSITIVE_REDACTION -> redactionPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             Feature.IMAGE_SPLIT -> splitPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            // Ordered selection keeps the batch, and its numbered output files, in the order the user picked.
+            Feature.ADD_WATERMARK -> watermarkPicker.launch(
+                PickVisualMediaRequest.Builder()
+                    .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    .setOrderedSelection(true)
+                    .build(),
+            )
         }
     }
 
@@ -332,6 +342,32 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
             choices = state.splitChoices,
             onBack = viewModel::back,
             onChoose = viewModel::chooseSplitImage,
+        )
+        AppScreen.WATERMARK_CONFIGURE -> WatermarkConfigurationScreen(
+            inputs = state.inputs,
+            selectedPreviewIndex = state.watermarkPreviewIndex,
+            previewBitmap = state.watermarkPreviewBitmap,
+            previewLoading = state.watermarkPreviewLoading,
+            options = state.watermarkOptions,
+            inspection = state.watermarkInspection,
+            isBusy = state.isProcessing || state.isSavingToUserStorage,
+            onBack = viewModel::back,
+            onRepick = { pick(Feature.ADD_WATERMARK) },
+            onSelectPreview = viewModel::selectWatermarkPreview,
+            onRemoveInput = viewModel::removeWatermarkInput,
+            onTypeChange = viewModel::updateWatermarkType,
+            onTextChange = viewModel::updateWatermarkText,
+            onPlacementChange = viewModel::updateWatermarkPlacement,
+            onColorChange = viewModel::updateWatermarkColor,
+            onOpacityChange = viewModel::updateWatermarkOpacity,
+            onSizeChange = viewModel::updateWatermarkSize,
+            onRotationChange = viewModel::updateWatermarkRotation,
+            onSpacingChange = viewModel::updateWatermarkSpacing,
+            onStrengthChange = viewModel::updateWatermarkStrength,
+            onInspectInvisibleWatermark = viewModel::inspectCurrentWatermark,
+            onDismissInspection = viewModel::dismissWatermarkInspection,
+            onProcess = viewModel::process,
+            previewSourceSize = state.watermarkPreviewSourceSize,
         )
         AppScreen.SPLIT_FULLSCREEN -> state.split?.let {
             ImageSplitFullscreenScreen(
@@ -691,7 +727,8 @@ private fun ConfigurationScreen(
             }
             item { HorizontalDivider() }
             when (feature) {
-                Feature.CROP_BLACK_BORDER, Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES, Feature.IMAGE_ADJUSTMENT, Feature.COPY_LOCATION, Feature.IMAGE_SPLIT, Feature.SENSITIVE_REDACTION -> Unit
+                Feature.CROP_BLACK_BORDER, Feature.DOWNLOAD_TWITTER_VIDEO, Feature.DOWNLOAD_TWITTER_IMAGES, Feature.IMAGE_ADJUSTMENT,
+                Feature.COPY_LOCATION, Feature.IMAGE_SPLIT, Feature.SENSITIVE_REDACTION, Feature.ADD_WATERMARK -> Unit
                 Feature.IMAGE_MERGE -> item { MergeSettings(state.mergeOptions, onMergeDirection, onMergeColor, onMergeSpacing) }
                 Feature.IMAGES_TO_PDF -> item {
                     PdfSettings(state.imagesToPdfOptions, onPdfMode, onPdfPage, onPdfOrientation, onPdfMargin)
@@ -1301,6 +1338,9 @@ private fun ResultScreen(
             }
             if (feature == Feature.IMAGE_MERGE && outputs.isNotEmpty()) {
                 item { MergeResultGallery(outputs.first(), rememberMergeStage(state)) }
+            }
+            if (feature == Feature.ADD_WATERMARK && outputs.isNotEmpty()) {
+                item { WatermarkResultGallery(outputs) }
             }
             if (feature == Feature.IMAGE_ADJUSTMENT && state.adjustment != null) {
                 item {

@@ -56,10 +56,19 @@ import com.poppinzhang.natsuko.model.SplitDirection
 import com.poppinzhang.natsuko.model.SplitMode
 import com.poppinzhang.natsuko.model.SplitOptions
 import com.poppinzhang.natsuko.model.ThemeMode
+import com.poppinzhang.natsuko.model.InvisibleWatermarkStrength
+import com.poppinzhang.natsuko.model.VisibleWatermarkOptions
+import com.poppinzhang.natsuko.model.VisibleWatermarkSpacing
+import com.poppinzhang.natsuko.model.WatermarkOptions
+import com.poppinzhang.natsuko.model.WatermarkPlacement
+import com.poppinzhang.natsuko.model.WatermarkType
 import com.poppinzhang.natsuko.model.LocalizedIOException
 import com.poppinzhang.natsuko.processing.BitmapLoader
 import com.poppinzhang.natsuko.processing.ImageMergeProcessor
 import com.poppinzhang.natsuko.processing.ImagePreview
+import com.poppinzhang.natsuko.processing.ImageSize
+import com.poppinzhang.natsuko.processing.WatermarkPreview
+import com.poppinzhang.natsuko.processing.WatermarkProcessor
 import com.poppinzhang.natsuko.processing.ImageSplitGeometry
 import com.poppinzhang.natsuko.processing.ImageSplitProcessor
 import com.poppinzhang.natsuko.processing.CropBlackBorderProcessor
@@ -103,7 +112,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, CROP_ANIMATION, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, SPLIT_ANIMATION, MERGE_ANIMATION, REDACTION_CHOOSE, REDACTION_REVIEW }
+enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, CROP_ANIMATION, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, SPLIT_ANIMATION, MERGE_ANIMATION, REDACTION_CHOOSE, REDACTION_REVIEW, WATERMARK_CONFIGURE }
 
 enum class TwitterLoginStep { CONSENT, SIGN_IN }
 
@@ -148,6 +157,15 @@ data class NatsukoUiState(
     val splitAnimation: SplitAnimationState? = null,
     /** Several shared images: image split slices only the one the user chooses. */
     val splitChoices: List<InputItem> = emptyList(),
+    val watermarkOptions: WatermarkOptions = WatermarkOptions(),
+    /** The batch image shown in the watermark preview and read by the invisible watermark inspection. */
+    val watermarkPreviewIndex: Int = 0,
+    /** Display-sized decode of the previewed image. Compose may still draw a replaced bitmap, so it is never recycled. */
+    val watermarkPreviewBitmap: Bitmap? = null,
+    /** Oriented dimensions of the previewed image, which the export draws on. */
+    val watermarkPreviewSourceSize: ImageSize? = null,
+    val watermarkPreviewLoading: Boolean = false,
+    val watermarkInspection: WatermarkInspectionState = WatermarkInspectionState.Idle,
 )
 
 class NatsukoViewModel @JvmOverloads constructor(
@@ -183,6 +201,11 @@ class NatsukoViewModel @JvmOverloads constructor(
     private val imageAdjustmentProcessor = ImageAdjustmentProcessor(application, outputRepository)
     private val imageSplitProcessor = ImageSplitProcessor(application, outputRepository)
     private val redactionProcessor = SensitiveRedactionProcessor(application, outputRepository)
+    private val watermarkProcessor = WatermarkProcessor(application, outputRepository)
+    private var watermarkPreviewJob: Job? = null
+    private var watermarkPreviewGeneration = 0
+    private var watermarkInspectJob: Job? = null
+    private var watermarkInspectGeneration = 0
     private var redactionLoadJob: Job? = null
     private val redactionLoadMutex = Mutex()
     private val copyLocationProcessor = CopyLocationProcessor(application, outputRepository)
@@ -313,6 +336,25 @@ class NatsukoViewModel @JvmOverloads constructor(
                 return@launch
             }
             releaseLocationSources()
+            // Choosing again from the watermark page keeps the typed text and settings.
+            val previousWatermarkOptions = mutableState.value
+                .takeIf { it.feature == Feature.ADD_WATERMARK }?.watermarkOptions ?: WatermarkOptions()
+            discardWatermark()
+            if (feature == Feature.ADD_WATERMARK) {
+                discardAdjustment()
+                discardSplit()
+                mutableState.value = freshState().copy(
+                    screen = AppScreen.WATERMARK_CONFIGURE,
+                    feature = feature,
+                    inputs = valid,
+                    watermarkOptions = previousWatermarkOptions,
+                    // Set with the screen, so no observer sees the page as loaded before its preview.
+                    watermarkPreviewLoading = true,
+                    errorMessage = invalid.takeIf { it.isNotEmpty() }?.let { text(R.string.backend_files_skipped, it.size) },
+                )
+                loadWatermarkPreview(0)
+                return@launch
+            }
             if (feature == Feature.SENSITIVE_REDACTION) {
                 discardAdjustment()
                 discardSplit()
@@ -392,6 +434,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         clearTwitterChaining()
         discardAdjustment()
         discardSplit()
+        discardWatermark()
         redactionLoadJob?.cancel()
         mutableState.value = freshState().copy(
             screen = AppScreen.COPY_LOCATION_SOURCE,
@@ -565,6 +608,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         clearTwitterChaining()
         discardAdjustment()
         discardSplit()
+        discardWatermark()
         redactionLoadJob?.cancel()
         mutableState.value = freshState().copy(
             screen = AppScreen.TWITTER_DOWNLOAD,
@@ -926,6 +970,14 @@ class NatsukoViewModel @JvmOverloads constructor(
             mutableState.update { it.copy(errorMessage = text(R.string.backend_select_file)) }
             return
         }
+        if (feature == Feature.ADD_WATERMARK) {
+            if (snapshot.screen != AppScreen.WATERMARK_CONFIGURE) return
+            watermarkOptionsError(snapshot.watermarkOptions)?.let { message ->
+                mutableState.update { it.copy(errorMessage = message) }
+                return
+            }
+            dismissWatermarkInspection()
+        }
         processingJob?.cancel()
         processingJob = viewModelScope.launch {
             var unpublishedOutcome: ProcessingOutcome? = null
@@ -1011,6 +1063,9 @@ class NatsukoViewModel @JvmOverloads constructor(
                                 onProgress = progress,
                             ).also { unpublishedOutcome = it }
                         }
+                        Feature.ADD_WATERMARK -> watermarkProcessor.process(
+                            snapshot.inputs, snapshot.watermarkOptions, progress,
+                        ).also { unpublishedOutcome = it }
                         Feature.SENSITIVE_REDACTION -> error("Redaction exports through exportRedaction()")
                         Feature.IMAGE_ADJUSTMENT -> error("Image adjustment exports through saveAdjustment()")
                         Feature.COPY_LOCATION -> error("Location copying starts after target selection")
@@ -1288,6 +1343,7 @@ class NatsukoViewModel @JvmOverloads constructor(
             clearTwitterChaining()
             discardAdjustment()
             discardSplit()
+            discardWatermark()
             redactionLoadJob?.cancel()
             releaseLocationSources()
             mutableState.value = freshState()
@@ -1307,6 +1363,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         clearTwitterChaining()
         discardAdjustment()
         discardSplit()
+        discardWatermark()
         redactionLoadJob?.cancel()
         mutableState.value = freshState()
     }
@@ -2051,6 +2108,221 @@ class NatsukoViewModel @JvmOverloads constructor(
         splitLoadJob = null
     }
 
+    fun selectWatermarkPreview(index: Int) {
+        val state = mutableState.value
+        if (isBusy() || !isWatermarkConfiguring(state) || index !in state.inputs.indices || index == state.watermarkPreviewIndex) return
+        // An open result describes the previous image, so it never stays over another preview.
+        dismissWatermarkInspection()
+        mutableState.update { it.copy(watermarkPreviewIndex = index, watermarkPreviewLoading = true) }
+        loadWatermarkPreview(index)
+    }
+
+    fun removeWatermarkInput(index: Int) {
+        val state = mutableState.value
+        if (isBusy() || !isWatermarkConfiguring(state) || index !in state.inputs.indices) return
+        val remaining = state.inputs.filterIndexed { itemIndex, _ -> itemIndex != index }
+        if (remaining.isEmpty()) {
+            discardWatermark()
+            mutableState.update {
+                it.copy(
+                    inputs = remaining,
+                    watermarkPreviewIndex = 0,
+                    watermarkPreviewBitmap = null,
+                    watermarkPreviewSourceSize = null,
+                    watermarkPreviewLoading = false,
+                )
+            }
+            return
+        }
+        val current = state.watermarkPreviewIndex
+        // Removing an earlier image keeps the previewed one; removing the previewed one shows its successor.
+        val nextIndex = (if (index < current) current - 1 else current).coerceIn(0, remaining.lastIndex)
+        val previewChanged = remaining[nextIndex].uri != state.inputs.getOrNull(current)?.uri
+        if (previewChanged) dismissWatermarkInspection()
+        mutableState.update {
+            it.copy(
+                inputs = remaining,
+                watermarkPreviewIndex = nextIndex,
+                watermarkPreviewLoading = it.watermarkPreviewLoading || previewChanged,
+            )
+        }
+        if (previewChanged) loadWatermarkPreview(nextIndex)
+    }
+
+    fun updateWatermarkType(type: WatermarkType) = updateWatermarkOptions { it.copy(type = type) }
+
+    /** Text beyond either limit is kept so the field can show its error; only extreme pastes are cut. */
+    fun updateWatermarkText(text: String) = updateWatermarkOptions { options ->
+        var limited = text.take(MAX_WATERMARK_FIELD_LENGTH)
+        if (limited.length < text.length && limited.lastOrNull()?.isHighSurrogate() == true) limited = limited.dropLast(1)
+        options.copy(text = limited)
+    }
+
+    /**
+     * Tiled and single marks have different natural angles. A rotation still at the old layout's
+     * default follows the new one; an angle the user chose is kept.
+     */
+    fun updateWatermarkPlacement(placement: WatermarkPlacement) = updateWatermarkVisible { visible ->
+        if (visible.placement == placement) return@updateWatermarkVisible visible
+        val wasTiled = visible.placement == WatermarkPlacement.TILED
+        val tiled = placement == WatermarkPlacement.TILED
+        val rotation = when {
+            wasTiled && !tiled && visible.rotationDegrees == WatermarkOptions.DEFAULT_TILED_ROTATION ->
+                WatermarkOptions.DEFAULT_SINGLE_ROTATION
+            !wasTiled && tiled && visible.rotationDegrees == WatermarkOptions.DEFAULT_SINGLE_ROTATION ->
+                WatermarkOptions.DEFAULT_TILED_ROTATION
+            else -> visible.rotationDegrees
+        }
+        visible.copy(placement = placement, rotationDegrees = rotation)
+    }
+
+    fun updateWatermarkColor(color: Int) = updateWatermarkVisible { it.copy(color = color) }
+
+    fun updateWatermarkOpacity(opacity: Int) = updateWatermarkVisible {
+        it.copy(opacityPercent = opacity.coerceIn(WatermarkOptions.MIN_OPACITY, WatermarkOptions.MAX_OPACITY))
+    }
+
+    fun updateWatermarkSize(size: Int) = updateWatermarkVisible {
+        it.copy(sizePercent = size.coerceIn(WatermarkOptions.MIN_SIZE_PERCENT, WatermarkOptions.MAX_SIZE_PERCENT))
+    }
+
+    fun updateWatermarkRotation(degrees: Int) = updateWatermarkVisible {
+        it.copy(rotationDegrees = degrees.coerceIn(WatermarkOptions.MIN_ROTATION, WatermarkOptions.MAX_ROTATION))
+    }
+
+    fun updateWatermarkSpacing(spacing: VisibleWatermarkSpacing) = updateWatermarkVisible { it.copy(spacing = spacing) }
+
+    fun updateWatermarkStrength(strength: InvisibleWatermarkStrength) = updateWatermarkOptions {
+        it.copy(invisible = it.invisible.copy(strength = strength))
+    }
+
+    /** Reads an invisible watermark from the previewed image, offline and without writing anything. */
+    fun inspectCurrentWatermark() {
+        val state = mutableState.value
+        if (isBusy() || !isWatermarkConfiguring(state)) return
+        val item = state.inputs.getOrNull(state.watermarkPreviewIndex) ?: return
+        watermarkInspectJob?.cancel()
+        val generation = ++watermarkInspectGeneration
+        mutableState.update { it.copy(watermarkInspection = WatermarkInspectionState.Scanning(item.displayName)) }
+        watermarkInspectJob = viewModelScope.launch {
+            val result = try {
+                val extracted = withContext(Dispatchers.IO) {
+                    val work = currentCoroutineContext()
+                    watermarkProcessor.extractInvisibleWatermark(item.uri) { work.ensureActive() }
+                }
+                val text = extracted.text
+                if (extracted.found && text != null) {
+                    WatermarkInspectionState.Found(item.displayName, text)
+                } else {
+                    WatermarkInspectionState.NotFound(item.displayName)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                WatermarkInspectionState.Failed(item.displayName, error.userMessage(R.string.backend_watermark_inspect_failed))
+            }
+            mutableState.update {
+                if (generation == watermarkInspectGeneration && it.watermarkInspection is WatermarkInspectionState.Scanning) {
+                    it.copy(watermarkInspection = result)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    fun dismissWatermarkInspection() {
+        watermarkInspectGeneration++
+        watermarkInspectJob?.cancel()
+        watermarkInspectJob = null
+        mutableState.update {
+            if (it.watermarkInspection == WatermarkInspectionState.Idle) it
+            else it.copy(watermarkInspection = WatermarkInspectionState.Idle)
+        }
+    }
+
+    private fun isWatermarkConfiguring(state: NatsukoUiState) =
+        state.feature == Feature.ADD_WATERMARK && state.screen == AppScreen.WATERMARK_CONFIGURE
+
+    private fun updateWatermarkOptions(transform: (WatermarkOptions) -> WatermarkOptions) = mutableState.update { state ->
+        if (!isWatermarkConfiguring(state)) state else state.copy(watermarkOptions = transform(state.watermarkOptions))
+    }
+
+    private fun updateWatermarkVisible(transform: (VisibleWatermarkOptions) -> VisibleWatermarkOptions) =
+        updateWatermarkOptions { it.copy(visible = transform(it.visible)) }
+
+    private fun watermarkOptionsError(options: WatermarkOptions): UiText? = when {
+        options.trimmedText.isEmpty() -> text(R.string.backend_watermark_empty_text)
+        options.type == WatermarkType.VISIBLE && options.trimmedText.length > WatermarkOptions.MAX_VISIBLE_TEXT_LENGTH ->
+            text(R.string.backend_watermark_visible_text_too_long, WatermarkOptions.MAX_VISIBLE_TEXT_LENGTH)
+        options.type == WatermarkType.INVISIBLE && options.invisibleByteCount() !in 1..WatermarkOptions.MAX_INVISIBLE_TEXT_BYTES ->
+            text(R.string.backend_watermark_invisible_text_too_long, WatermarkOptions.MAX_INVISIBLE_TEXT_BYTES)
+        else -> null
+    }
+
+    /**
+     * Decodes a display-sized preview of input [index]. The previous preview stays (dimmed) until the
+     * new one is ready, and a superseded decode is recycled because nothing ever drew it.
+     */
+    private fun loadWatermarkPreview(index: Int) {
+        watermarkPreviewJob?.cancel()
+        val generation = ++watermarkPreviewGeneration
+        val item = mutableState.value.inputs.getOrNull(index)
+        if (item == null) {
+            mutableState.update {
+                it.copy(watermarkPreviewBitmap = null, watermarkPreviewSourceSize = null, watermarkPreviewLoading = false)
+            }
+            return
+        }
+        mutableState.update { it.copy(watermarkPreviewLoading = true) }
+        watermarkPreviewJob = viewModelScope.launch {
+            // Retain ownership across the dispatcher boundary so cancellation cannot leak
+            // a bitmap decoded just before this job stops waiting for it.
+            var decoded: WatermarkPreview? = null
+            try {
+                val preview = withContext(Dispatchers.IO) {
+                    try {
+                        watermarkProcessor.decodePreview(item.uri).also { decoded = it }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    }
+                }
+                var published = false
+                mutableState.update { state ->
+                    published = generation == watermarkPreviewGeneration && state.feature == Feature.ADD_WATERMARK &&
+                        state.inputs.getOrNull(state.watermarkPreviewIndex)?.uri == item.uri
+                    if (!published) {
+                        state
+                    } else {
+                        // An undecodable image shows the unavailable notice; the export reports its reason.
+                        state.copy(
+                            watermarkPreviewBitmap = preview?.bitmap,
+                            watermarkPreviewSourceSize = preview?.sourceSize,
+                            watermarkPreviewLoading = false,
+                        )
+                    }
+                }
+                if (published) decoded = null
+            } finally {
+                decoded?.bitmap?.recycle()
+            }
+        }
+    }
+
+    /** Stops the preview decode and any inspection. Published bitmaps are left for Compose and the GC. */
+    private fun discardWatermark() {
+        watermarkPreviewGeneration++
+        watermarkPreviewJob?.cancel()
+        watermarkPreviewJob = null
+        watermarkInspectGeneration++
+        watermarkInspectJob?.cancel()
+        watermarkInspectJob = null
+    }
+
     override fun onCleared() {
         twitterSession = null
         twitterLoginDecision?.cancel()
@@ -2059,6 +2331,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         releaseLocationSources()
         discardAdjustment()
         discardSplit()
+        discardWatermark()
         redactionLoadJob?.cancel()
         if (mutableState.value.feature == Feature.SENSITIVE_REDACTION) {
             mutableState.update { it.copy(redaction = null, inputs = emptyList()) }
@@ -2070,7 +2343,8 @@ class NatsukoViewModel @JvmOverloads constructor(
         val mime = item.mimeType.orEmpty().lowercase()
         val extension = item.displayName.substringAfterLast('.', "").lowercase()
         return when (feature) {
-            Feature.CROP_BLACK_BORDER, Feature.IMAGE_MERGE, Feature.IMAGES_TO_PDF, Feature.IMAGE_ADJUSTMENT, Feature.IMAGE_SPLIT, Feature.SENSITIVE_REDACTION ->
+            Feature.CROP_BLACK_BORDER, Feature.IMAGE_MERGE, Feature.IMAGES_TO_PDF, Feature.IMAGE_ADJUSTMENT, Feature.IMAGE_SPLIT,
+            Feature.SENSITIVE_REDACTION, Feature.ADD_WATERMARK ->
                 mime.startsWith("image/") || extension in IMAGE_EXTENSIONS
             Feature.PDF_TO_IMAGES -> mime == "application/pdf" || extension == "pdf"
             Feature.VIDEO_TO_GIF -> mime.startsWith("video/") || extension in VIDEO_EXTENSIONS
@@ -2083,6 +2357,8 @@ class NatsukoViewModel @JvmOverloads constructor(
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
         private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "mov", "webm", "m4v")
         private const val ESTIMATE_DELAY_MS = 300L
+        /** Long enough to show an over-limit error for any pasted text, short enough to stay responsive. */
+        private const val MAX_WATERMARK_FIELD_LENGTH = 500
         /** Back and reset cancel the work behind these screens rather than leave them. */
         private val ANIMATION_SCREENS = setOf(AppScreen.CROP_ANIMATION, AppScreen.SPLIT_ANIMATION, AppScreen.MERGE_ANIMATION)
     }

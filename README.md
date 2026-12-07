@@ -38,6 +38,7 @@ Natsuko 是一款 Android 图片、PDF 与视频处理工具。安装 APK 后，
 | 去除黑边 | 自动裁去图片四周连续的完整黑边，支持批量处理，保存为 PNG。在应用内选图后展示黑边裁切动效，并直接打开带单张或整批拼贴预览的结果页。 |
 | 图片调整 | 裁剪、拉直、旋转、镜像或缩小图片；支持撤销与重做，导出 PNG、JPEG 或 WebP，并在保存前查看预计文件大小。 |
 | 敏感信息打码 | 在本机标出电话与邮箱（含部分隐藏的联系方式）、身份证号、支付卡号、带标签的姓名／地址／验证码、未带标签的中文人名候选，以及常见竖屏聊天截图中的头像和昵称、正面人脸与二维码。检查时可手动补框或移除误选，支持选择纯色（默认纯黑）、模糊／马赛克或可爱图案等遮挡样式，保存为已移除原图元数据的 PNG（自动识别仅为辅助建议，保存前请核对补充）。 |
+| 添加水印（开发版新增，尚未发布） | 为单张或多张图片批量添加普通文字水印（全图平铺、居中与四角布局、颜色、大小、角度与不透明度可调）或肉眼不可见的隐水印，内置读取隐水印功能，实时预览并保存为无损 PNG。 |
 | 图片转 PDF | 把多张图片合成一份 PDF，或每张分别生成一份；可调整纸张、方向和页边距。 |
 | PDF 转图片 | 一次选择多份 PDF，将页面转成 PNG 或 JPEG，并选择输出清晰度。 |
 | 视频转 GIF | 从 MP4、MKV、MOV、WebM 等常见视频制作动图，调整帧率、采样间隔、尺寸和循环次数。 |
@@ -85,7 +86,7 @@ X 上的动图下载后保存为 MP4；需要 GIF 文件时，在结果页点「
 | :-- | :-- |
 | [更新记录](CHANGELOG.md) | 已发布与未发布的变化 |
 | [保存与输出](docs/output_storage.md) | 保存位置、目录授权和失败重试 |
-| [图片拼接](docs/image_merge.md) · [图片分割](docs/image_split.md) · [去除黑边](docs/crop_black_border.md) · [图片调整](docs/image_adjustment.md) · [敏感信息打码](docs/sensitive_redaction.md) | 图片处理的选项、识别范围与限制 |
+| [图片拼接](docs/image_merge.md) · [图片分割](docs/image_split.md) · [去除黑边](docs/crop_black_border.md) · [图片调整](docs/image_adjustment.md) · [敏感信息打码](docs/sensitive_redaction.md) · [添加水印](docs/add_watermark.md) | 图片处理的选项、识别范围与限制 |
 | [图片转 PDF](docs/image2pdf.md) · [PDF 转图片](docs/pdf2image.md) | 文档转换的选项与限制 |
 | [视频转 GIF](docs/video2gif.md) · [下载推特视频](docs/download_twitter_video.md) · [下载推特图片](docs/download_twitter_images.md) | 视频格式、转换参数、下载范围与批量图片下载 |
 | [复制图片位置](docs/copy_location.md) | 支持的图片格式与位置冲突处理 |

@@ -70,6 +70,7 @@ internal fun Feature.homeIcon(): ImageVector = when (this) {
     Feature.IMAGE_SPLIT -> SplitIcons.Split
     Feature.SENSITIVE_REDACTION -> HomeIcons.SensitiveRedaction
     Feature.COPY_LOCATION -> HomeIcons.CopyLocation
+    Feature.ADD_WATERMARK -> WatermarkIcons.Watermark
     Feature.IMAGES_TO_PDF -> HomeIcons.ImagesToPdf
     Feature.PDF_TO_IMAGES -> HomeIcons.PdfToImages
     Feature.VIDEO_TO_GIF -> HomeIcons.VideoToGif
