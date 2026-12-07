@@ -108,6 +108,9 @@
     <string name="feature_video_to_gif">동영상을 GIF로</string>
     <string name="feature_download_twitter_video">Twitter 동영상(GIF) 다운로드</string>
     <string name="feature_download_twitter_images">Twitter 이미지 다운로드</string>
+    <plurals name="merge_animation_description">
+        <item quantity="other">이미지 %1$d장 합치는 중</item>
+    </plurals>
     <plurals name="main_images_added">
         <item quantity="other">이미지 %1$d장 추가됨</item>
     </plurals>

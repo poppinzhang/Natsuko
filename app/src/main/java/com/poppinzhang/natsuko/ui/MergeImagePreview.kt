@@ -27,11 +27,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,7 +41,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,27 +55,24 @@ import androidx.compose.ui.zIndex
 import com.poppinzhang.natsuko.R
 import com.poppinzhang.natsuko.model.InputItem
 import com.poppinzhang.natsuko.model.MergeOptions
-import com.poppinzhang.natsuko.processing.BitmapLoader
 import com.poppinzhang.natsuko.processing.ImagePlacement
 import com.poppinzhang.natsuko.processing.ImagePreview
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun MergeImagePreview(
     inputs: List<InputItem>,
+    // Keyed by URI and owned by the ViewModel: moving an image keeps its decoded preview, and
+    // the merge animation and result page draw the same bitmaps after this screen has gone.
+    previews: Map<Uri, ImagePreview?>,
     options: MergeOptions,
     onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit,
 ) {
-    // URI order is deliberately independent of the user's arrangement: moving an image
-    // retains its decoded preview and never briefly displays another image's bitmap.
-    val uris = inputs.map { it.uri }.distinct().sortedBy { it.toString() }
-    val previews = rememberMergePreviews(uris)
     var selectedUri by remember { mutableStateOf(inputs.firstOrNull()?.uri) }
     val selectedIndex = inputs.indexOfFirst { it.uri == selectedUri }.coerceAtLeast(0)
     val loadedIndices = inputs.indices.filter { previews[inputs[it].uri] != null }
-    val loading = uris.any { !previews.containsKey(it) }
+    val decodedCount = inputs.count { previews.containsKey(it.uri) }
+    val loading = decodedCount < inputs.size
     val failureCount = inputs.count { previews.containsKey(it.uri) && previews[it.uri] == null }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -89,14 +82,15 @@ internal fun MergeImagePreview(
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             BoxWithConstraints(
-                modifier = Modifier.padding(12.dp),
+                // The merge animation takes over this viewport and starts from the same layout.
+                modifier = Modifier.padding(12.dp).then(LocalMergeStageBounds.current.viewport),
                 contentAlignment = Alignment.Center,
             ) {
                 if (loading || loadedIndices.isEmpty()) {
                     Text(
                         when {
                             inputs.isEmpty() -> stringResource(R.string.main_merge_select_preview)
-                            loading -> stringResource(R.string.main_merge_loading, previews.size, uris.size)
+                            loading -> stringResource(R.string.main_merge_loading, decodedCount, inputs.size)
                             else -> stringResource(R.string.main_merge_preview_unavailable)
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -252,33 +246,6 @@ internal fun MergeImagePreview(
             }
         }
     }
-}
-
-@Composable
-private fun rememberMergePreviews(uris: List<Uri>): Map<Uri, ImagePreview?> {
-    val context = LocalContext.current
-    val previews = remember(uris) { mutableStateMapOf<Uri, ImagePreview?>() }
-    DisposableEffect(uris) {
-        onDispose { previews.values.forEach { it?.bitmap?.recycle() } }
-    }
-    LaunchedEffect(uris) {
-        val loader = BitmapLoader(context)
-        for (uri in uris) {
-            // Retain ownership across the dispatcher boundary so cancellation cannot leak
-            // a bitmap decoded just before the UI stops waiting for it.
-            var decoded: ImagePreview? = null
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching { loader.decodePreview(uri).also { decoded = it } }.getOrNull()
-                }
-                previews[uri] = result
-                decoded = null
-            } finally {
-                decoded?.bitmap?.recycle()
-            }
-        }
-    }
-    return previews
 }
 
 private fun closestPlacement(pointer: Offset, placements: List<ImagePlacement>): Int? =

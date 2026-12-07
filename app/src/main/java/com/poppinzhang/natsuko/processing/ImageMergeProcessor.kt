@@ -22,6 +22,7 @@ import com.poppinzhang.natsuko.model.OutputArtifact
 import com.poppinzhang.natsuko.model.ProcessingFailure
 import com.poppinzhang.natsuko.model.ProcessingOutcome
 import java.io.FileOutputStream
+import java.io.FilterOutputStream
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -140,10 +141,15 @@ class ImageMergeProcessor(
         onProgress: (Int, Int, UiText) -> Unit,
     ): ProcessingOutcome = processWithMergedInputs(inputs, options, onProgress).outcome
 
+    /**
+     * [checkpoint] is called between the writes of the merged PNG. Throwing from it abandons the
+     * merge at once and leaves no file behind: encoding a large canvas otherwise runs for seconds.
+     */
     fun processWithMergedInputs(
         inputs: List<InputItem>,
         options: MergeOptions,
         onProgress: (Int, Int, UiText) -> Unit,
+        checkpoint: () -> Unit = {},
     ): ImageMergeResult {
         requireText(inputs.isNotEmpty()) { text(R.string.backend_select_image) }
         val failures = mutableListOf<ProcessingFailure>()
@@ -202,10 +208,31 @@ class ImageMergeProcessor(
                     onProgress(inputs.size, steps, text(R.string.backend_merging_images))
                     val directory = outputRepository.createRunDirectory(Feature.IMAGE_MERGE)
                     val file = directory.resolve("merged.png")
-                    FileOutputStream(file).use { stream ->
-                        checkText(output.compress(Bitmap.CompressFormat.PNG, 100, stream)) { text(R.string.backend_merge_write_failed) }
+                    var written = false
+                    try {
+                        val encoded = FileOutputStream(file).use { stream ->
+                            val checked = object : FilterOutputStream(stream) {
+                                override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                                    checkpoint()
+                                    out.write(buffer, offset, length)
+                                }
+
+                                override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
+                            }
+                            output.compress(Bitmap.CompressFormat.PNG, 100, checked)
+                        }
+                        // The encoder swallows what a write throws and only reports failure.
+                        checkpoint()
+                        checkText(encoded) { text(R.string.backend_merge_write_failed) }
+                        // Reporting can observe a cancel, so it stays inside the cleanup.
+                        onProgress(steps, steps, text(R.string.backend_merge_complete))
+                        written = true
+                    } finally {
+                        if (!written) {
+                            file.delete()
+                            directory.delete()
+                        }
                     }
-                    onProgress(steps, steps, text(R.string.backend_merge_complete))
                     return ImageMergeResult(
                         outcome = ProcessingOutcome(
                             outputs = listOf(OutputArtifact(file, "image/png", text(R.string.backend_merged_image))),

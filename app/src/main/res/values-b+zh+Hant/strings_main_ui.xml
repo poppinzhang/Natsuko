@@ -108,6 +108,9 @@
     <string name="feature_video_to_gif">影片轉 GIF</string>
     <string name="feature_download_twitter_video">下載推特影片（GIF）</string>
     <string name="feature_download_twitter_images">下載推特圖片</string>
+    <plurals name="merge_animation_description">
+        <item quantity="other">正在拼接 %1$d 張圖片</item>
+    </plurals>
     <plurals name="main_images_added">
         <item quantity="other">已加入 %1$d 張圖片</item>
     </plurals>

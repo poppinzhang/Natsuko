@@ -20,6 +20,8 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -86,19 +88,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -113,6 +122,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.net.toUri
@@ -130,6 +141,7 @@ import com.poppinzhang.natsuko.model.PdfOutputMode
 import com.poppinzhang.natsuko.model.PdfPagePreset
 import com.poppinzhang.natsuko.model.PdfToImagesOptions
 import com.poppinzhang.natsuko.model.ProcessingProgress
+import com.poppinzhang.natsuko.processing.ImagePreview
 import com.poppinzhang.natsuko.processing.ImageSize
 import com.poppinzhang.natsuko.processing.PdfPageLayout
 import java.text.NumberFormat
@@ -235,8 +247,8 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
     BackHandler(enabled = state.screen != AppScreen.HOME || state.isProcessing || state.isSavingToUserStorage) { viewModel.back() }
 
     when (state.screen) {
-        AppScreen.HOME, AppScreen.CROP_ANIMATION, AppScreen.RESULT, AppScreen.SPLIT_EDIT,
-        AppScreen.SPLIT_PREVIEW, AppScreen.SPLIT_ANIMATION -> ImageWorkflowPages(state, viewModel, pick)
+        AppScreen.HOME, AppScreen.CONFIGURE, AppScreen.CROP_ANIMATION, AppScreen.RESULT, AppScreen.SPLIT_EDIT,
+        AppScreen.SPLIT_PREVIEW, AppScreen.SPLIT_ANIMATION, AppScreen.MERGE_ANIMATION -> ImageWorkflowPages(state, viewModel, pick)
         AppScreen.ABOUT -> AboutScreen(
             selectedProjectId = state.aboutProjectId,
             onProject = viewModel::openOpenSourceProject,
@@ -280,29 +292,6 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
                 onPick = pickLocationTargets,
             )
         }
-        AppScreen.CONFIGURE -> ConfigurationScreen(
-            state = state,
-            onBack = viewModel::back,
-            onRepick = { state.feature?.let(pick) },
-            onMove = viewModel::reorderInput,
-            onRemove = viewModel::removeInput,
-            onMergeDirection = viewModel::updateMergeDirection,
-            onMergeColor = viewModel::updateMergeColor,
-            onMergeSpacing = viewModel::updateMergeSpacing,
-            onPdfMode = viewModel::updatePdfOutputMode,
-            onPdfPage = viewModel::updatePdfPagePreset,
-            onPdfOrientation = viewModel::updatePdfOrientation,
-            onPdfMargin = viewModel::updatePdfMargin,
-            onImageFormat = viewModel::updateImageFormat,
-            onImageScale = viewModel::updateImageScale,
-            onJpegQuality = viewModel::updateJpegQuality,
-            onGifFps = viewModel::updateGifFps,
-            onGifInterval = viewModel::updateGifInterval,
-            onGifWidth = viewModel::updateGifWidth,
-            onGifLoop = viewModel::updateGifLoop,
-            onDeleteChainedOriginalsChange = viewModel::updateDeleteChainedOriginals,
-            onProcess = viewModel::process,
-        )
         AppScreen.ADJUST_CHOOSE -> SingleImageChooserScreen(
             title = R.string.adjust_choose_title,
             hint = R.plurals.adjust_choose_hint,
@@ -388,6 +377,7 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
         null -> Unit
     }
     if (state.isProcessing && state.screen != AppScreen.CROP_ANIMATION && state.screen != AppScreen.SPLIT_ANIMATION &&
+        state.screen != AppScreen.MERGE_ANIMATION &&
         state.copyLocation?.conflict == null && state.twitterVideoSelection == null && state.twitterLoginStep == null
     ) {
         ProcessingDialog(state.progress, viewModel::cancelProcessing)
@@ -398,16 +388,64 @@ fun NatsukoApp(viewModel: NatsukoViewModel) {
 // The modifier is rebuilt on every recomposition, so only its readers may be invalidated by it:
 // a static local would recompose the whole page on each divider drag and progress tick.
 internal val LocalSplitStageBounds = compositionLocalOf<Modifier> { Modifier }
+internal val LocalMergeStageBounds = compositionLocalOf { NoMergeStageBounds }
+
+/**
+ * [viewport] carries the image area between the configuration page and the merge animation.
+ * [merged] carries the finished picture from the animation to the result page.
+ * [list] marks the configuration list, which hides the part of a scrolled preview above its top edge.
+ */
+internal class MergeStageBounds(
+    val viewport: Modifier = Modifier,
+    val merged: Modifier = Modifier,
+    val list: Modifier = Modifier,
+)
+
+/**
+ * The animation's stage travels above both pages. A scrolled configuration list hides part of its
+ * preview under the top bar, so the stage stays below that edge as well instead of jumping in
+ * front of the bar. The edge withdraws as the configuration page fades and returns with it.
+ */
+private class MergeStageClip(
+    private val listTop: FloatState,
+    private val listPresence: State<Float>,
+) : SharedTransitionScope.OverlayClip {
+    private val path = Path()
+
+    override fun getClipPath(
+        sharedContentState: SharedTransitionScope.SharedContentState,
+        bounds: Rect,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Path? {
+        val edge = listTop.floatValue * listPresence.value
+        if (edge <= bounds.top) return null
+        path.rewind()
+        path.addRect(Rect(bounds.left, edge, bounds.right, maxOf(edge, bounds.bottom)))
+        return path
+    }
+}
+
+// Merge inputs can be reordered and removed, so the stage is identified by the workflow instead.
+private const val MERGE_STAGE = "merge-stage"
+private val NoMergeStageBounds = MergeStageBounds()
 
 @Composable
 private fun ImageWorkflowPages(state: NatsukoUiState, viewModel: NatsukoViewModel, pick: (Feature) -> Unit) {
     SharedTransitionLayout {
+        val mergeListTop = remember { mutableFloatStateOf(0f) }
+        // 1 while the configuration page is on screen, 0 once the merge animation has replaced it.
+        val mergeListPresence = animateFloatAsState(
+            if (state.screen == AppScreen.MERGE_ANIMATION) 0f else 1f, tween(MergeMotion.TRANSITION_MS), label = "Merge list edge",
+        )
+        val mergeStageClip = remember { MergeStageClip(mergeListTop, mergeListPresence) }
         AnimatedContent(
             targetState = state.screen,
             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
             transitionSpec = {
                 val duration = when {
                     initialState == AppScreen.SPLIT_ANIMATION || targetState == AppScreen.SPLIT_ANIMATION -> SplitMotion.TRANSITION_MS
+                    initialState == AppScreen.MERGE_ANIMATION || targetState == AppScreen.MERGE_ANIMATION -> MergeMotion.TRANSITION_MS
                     initialState == AppScreen.CROP_ANIMATION || targetState == AppScreen.CROP_ANIMATION -> 150
                     else -> 0
                 }
@@ -438,7 +476,40 @@ private fun ImageWorkflowPages(state: NatsukoUiState, viewModel: NatsukoViewMode
                     boundsTransform = { _, _ -> tween(SplitMotion.TRANSITION_MS) },
                 ) else editingBounds
             } ?: Modifier
-            CompositionLocalProvider(LocalSplitStageBounds provides splitStage) {
+            val mergeStage = if (page.feature == Feature.IMAGE_MERGE) MergeStageBounds(
+                // The animation starts on the picture the preview shows and refits it to these bounds
+                // on every frame, which the preview cannot do. So the animation's copy replaces the
+                // preview at once on the way in, and the two cross-fade when a cancelled merge returns.
+                // The preview stays in its list, which clips it. The overlay would show it unclipped
+                // until its next redraw, in front of the top bar a scrolled preview lies under.
+                viewport = if (screen == AppScreen.RESULT) Modifier else Modifier.sharedBounds(
+                    sharedContentState = rememberSharedContentState(key = MERGE_STAGE),
+                    animatedVisibilityScope = this@AnimatedContent,
+                    boundsTransform = { _, _ -> tween(MergeMotion.TRANSITION_MS) },
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                    enter = if (screen == AppScreen.MERGE_ANIMATION) EnterTransition.None else fadeIn(tween(MergeMotion.TRANSITION_MS)),
+                    exit = if (screen == AppScreen.MERGE_ANIMATION) fadeOut(tween(MergeMotion.TRANSITION_MS)) else fadeOut(snap()),
+                    renderInOverlayDuringTransition = screen == AppScreen.MERGE_ANIMATION,
+                    clipInOverlayDuringTransition = mergeStageClip,
+                ),
+                // The snapped pieces and the merged PNG are one picture: only the arriving one is drawn.
+                merged = if (screen == AppScreen.MERGE_ANIMATION || screen == AppScreen.RESULT) Modifier.sharedElement(
+                    sharedContentState = rememberSharedContentState(key = MERGE_STAGE to AppScreen.RESULT),
+                    animatedVisibilityScope = this@AnimatedContent,
+                    boundsTransform = { _, _ -> tween(MergeMotion.TRANSITION_MS) },
+                ) else Modifier,
+                list = if (screen == AppScreen.CONFIGURE) Modifier.layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val settled = !isLookingAhead
+                    layout(placeable.width, placeable.height) {
+                        if (settled) coordinates?.takeIf { it.isAttached }?.let {
+                            mergeListTop.floatValue = lookaheadScopeCoordinates.localPositionOf(it, Offset.Zero).y
+                        }
+                        placeable.place(0, 0)
+                    }
+                } else Modifier,
+            ) else NoMergeStageBounds
+            CompositionLocalProvider(LocalSplitStageBounds provides splitStage, LocalMergeStageBounds provides mergeStage) {
                 when (screen) {
                     AppScreen.HOME -> HomeScreen(
                         state = page,
@@ -446,6 +517,29 @@ private fun ImageWorkflowPages(state: NatsukoUiState, viewModel: NatsukoViewMode
                         onSettings = viewModel::openSettings,
                         onResults = viewModel::openResults,
                         onAbout = viewModel::openAbout,
+                    )
+                    AppScreen.CONFIGURE -> ConfigurationScreen(
+                        state = page,
+                        onBack = viewModel::back,
+                        onRepick = { page.feature?.let(pick) },
+                        onMove = viewModel::reorderInput,
+                        onRemove = viewModel::removeInput,
+                        onMergeDirection = viewModel::updateMergeDirection,
+                        onMergeColor = viewModel::updateMergeColor,
+                        onMergeSpacing = viewModel::updateMergeSpacing,
+                        onPdfMode = viewModel::updatePdfOutputMode,
+                        onPdfPage = viewModel::updatePdfPagePreset,
+                        onPdfOrientation = viewModel::updatePdfOrientation,
+                        onPdfMargin = viewModel::updatePdfMargin,
+                        onImageFormat = viewModel::updateImageFormat,
+                        onImageScale = viewModel::updateImageScale,
+                        onJpegQuality = viewModel::updateJpegQuality,
+                        onGifFps = viewModel::updateGifFps,
+                        onGifInterval = viewModel::updateGifInterval,
+                        onGifWidth = viewModel::updateGifWidth,
+                        onGifLoop = viewModel::updateGifLoop,
+                        onDeleteChainedOriginalsChange = viewModel::updateDeleteChainedOriginals,
+                        onProcess = viewModel::process,
                     )
                     AppScreen.CROP_ANIMATION -> CropBorderAnimation(
                         preview = page.cropBorderPreview,
@@ -506,12 +600,29 @@ private fun ImageWorkflowPages(state: NatsukoUiState, viewModel: NatsukoViewMode
                             )
                         }
                     }
+                    AppScreen.MERGE_ANIMATION -> page.mergeAnimation?.let { animation ->
+                        key(animation.runId) {
+                            ImageMergeAnimation(
+                                stage = rememberMergeStage(page),
+                                animation = animation,
+                                progress = page.progress,
+                                onFinished = viewModel::finishMergeAnimation,
+                                onCancel = viewModel::cancelProcessing,
+                            )
+                        }
+                    }
                     else -> Unit
                 }
             }
         }
     }
 }
+
+@Composable
+private fun rememberMergeStage(state: NatsukoUiState): MergeStage? =
+    remember(state.inputs, state.mergePreviews, state.mergeOptions) {
+        mergeStage(state.inputs, state.mergePreviews, state.mergeOptions)
+    }
 
 @Composable
 private fun ConfigurationScreen(
@@ -562,7 +673,7 @@ private fun ConfigurationScreen(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).testTag("configure-list"),
+            modifier = Modifier.fillMaxSize().padding(padding).then(LocalMergeStageBounds.current.list).testTag("configure-list"),
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
@@ -571,6 +682,7 @@ private fun ConfigurationScreen(
                     inputs = state.inputs,
                     reorderable = feature != Feature.VIDEO_TO_GIF,
                     mergeOptions = state.mergeOptions.takeIf { feature == Feature.IMAGE_MERGE },
+                    mergePreviews = state.mergePreviews,
                     pdfOptions = state.imagesToPdfOptions.takeIf { feature == Feature.IMAGES_TO_PDF },
                     onRepick = onRepick,
                     onMove = onMove,
@@ -648,6 +760,7 @@ private fun InputSection(
     inputs: List<InputItem>,
     reorderable: Boolean,
     mergeOptions: MergeOptions?,
+    mergePreviews: Map<Uri, ImagePreview?>,
     pdfOptions: ImagesToPdfOptions?,
     onRepick: () -> Unit,
     onMove: (Int, Int) -> Unit,
@@ -674,7 +787,7 @@ private fun InputSection(
     }
     Spacer(Modifier.height(10.dp))
     if (mergeOptions != null) {
-        MergeImagePreview(inputs, mergeOptions, onMove, onRemove)
+        MergeImagePreview(inputs, mergePreviews, mergeOptions, onMove, onRemove)
         return
     }
     if (pdfOptions != null) {
@@ -1185,6 +1298,9 @@ private fun ResultScreen(
             }
             if (feature == Feature.IMAGE_SPLIT && state.split != null && outputs.isNotEmpty()) {
                 item { SplitResultGallery(state.split, outputs) }
+            }
+            if (feature == Feature.IMAGE_MERGE && outputs.isNotEmpty()) {
+                item { MergeResultGallery(outputs.first(), rememberMergeStage(state)) }
             }
             if (feature == Feature.IMAGE_ADJUSTMENT && state.adjustment != null) {
                 item {

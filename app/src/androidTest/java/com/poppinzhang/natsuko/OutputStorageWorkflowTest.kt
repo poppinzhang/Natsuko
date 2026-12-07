@@ -19,6 +19,7 @@ import com.poppinzhang.natsuko.data.OutputStoragePreferences
 import com.poppinzhang.natsuko.model.Feature
 import com.poppinzhang.natsuko.model.OutputArtifact
 import com.poppinzhang.natsuko.ui.AppScreen
+import com.poppinzhang.natsuko.ui.MergeAnimationPhase
 import com.poppinzhang.natsuko.ui.NatsukoApp
 import com.poppinzhang.natsuko.ui.NatsukoUiState
 import com.poppinzhang.natsuko.ui.NatsukoViewModel
@@ -237,6 +238,10 @@ class OutputStorageWorkflowTest {
         viewModel.acceptSelection(Feature.IMAGE_MERGE, listOf(createImage()))
         awaitState(viewModel) { it.screen == AppScreen.CONFIGURE }
         viewModel.process()
+        // The result waits for the merge animation, which only plays while the test advances
+        // frames. These tests are about storage, so they report the animation themselves.
+        awaitState(viewModel) { it.mergeAnimation?.phase == MergeAnimationPhase.MERGED || it.screen == AppScreen.RESULT }
+            .mergeAnimation?.let { viewModel.finishMergeAnimation(it.runId) }
         return awaitState(viewModel) {
             it.screen == AppScreen.RESULT && !it.isProcessing && !it.isSavingToUserStorage &&
                 (!expectPublicCopy || it.outcome?.outputs?.all { output -> output.userStorage != null } == true)

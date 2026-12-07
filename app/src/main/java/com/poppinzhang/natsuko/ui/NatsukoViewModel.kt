@@ -57,7 +57,9 @@ import com.poppinzhang.natsuko.model.SplitMode
 import com.poppinzhang.natsuko.model.SplitOptions
 import com.poppinzhang.natsuko.model.ThemeMode
 import com.poppinzhang.natsuko.model.LocalizedIOException
+import com.poppinzhang.natsuko.processing.BitmapLoader
 import com.poppinzhang.natsuko.processing.ImageMergeProcessor
+import com.poppinzhang.natsuko.processing.ImagePreview
 import com.poppinzhang.natsuko.processing.ImageSplitGeometry
 import com.poppinzhang.natsuko.processing.ImageSplitProcessor
 import com.poppinzhang.natsuko.processing.CropBlackBorderProcessor
@@ -101,7 +103,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, CROP_ANIMATION, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, SPLIT_ANIMATION, REDACTION_CHOOSE, REDACTION_REVIEW }
+enum class AppScreen { HOME, SETTINGS, ABOUT, CONFIGURE, CROP_ANIMATION, TWITTER_DOWNLOAD, RESULT, ADJUST_CHOOSE, ADJUST_EDIT, ADJUST_EXPORT, COPY_LOCATION_SOURCE, COPY_LOCATION_TARGETS, SPLIT_CHOOSE, SPLIT_EDIT, SPLIT_FULLSCREEN, SPLIT_PREVIEW, SPLIT_ANIMATION, MERGE_ANIMATION, REDACTION_CHOOSE, REDACTION_REVIEW }
 
 enum class TwitterLoginStep { CONSENT, SIGN_IN }
 
@@ -110,6 +112,9 @@ data class NatsukoUiState(
     val feature: Feature? = null,
     val inputs: List<InputItem> = emptyList(),
     val mergeOptions: MergeOptions = MergeOptions(),
+    /** Display-sized decodes shared by the merge preview, animation, and result. Null marks an undecodable image. */
+    val mergePreviews: Map<Uri, ImagePreview?> = emptyMap(),
+    val mergeAnimation: MergeAnimationState? = null,
     val imagesToPdfOptions: ImagesToPdfOptions = ImagesToPdfOptions(),
     val pdfToImagesOptions: PdfToImagesOptions = PdfToImagesOptions(),
     val gifOptions: GifOptions = GifOptions(),
@@ -217,9 +222,12 @@ class NatsukoViewModel @JvmOverloads constructor(
     private var splitLoadJob: Job? = null
     // Run ids key the animation's saved playheads, so they must not repeat after process death.
     private var splitExportGeneration = System.nanoTime()
-    // A stopped activity draws no frames and can never report the split snap as finished.
+    // A stopped activity draws no frames and can never report a split or merge snap as finished.
     private val uiStarted = MutableStateFlow(true)
     private var splitLoadGeneration = 0
+    private val mergePreviewLoader = BitmapLoader(application)
+    private var mergePreviewJob: Job? = null
+    private var mergeRunGeneration = System.nanoTime()
     private sealed interface PendingImport {
         data class Files(val feature: Feature, val uris: List<Uri>, val fromShare: Boolean) : PendingImport
         data class TwitterLink(val feature: Feature, val text: String) : PendingImport
@@ -367,6 +375,7 @@ class NatsukoViewModel @JvmOverloads constructor(
                 errorMessage = invalid.takeIf { it.isNotEmpty() && !automatic }?.let { text(R.string.backend_files_skipped, it.size) },
                 importFailures = if (automatic) invalid.map { ProcessingFailure(it.displayName, text(R.string.backend_image_format_unsupported)) } else emptyList(),
             )
+            if (feature == Feature.IMAGE_MERGE) loadMergePreviews()
             if (automatic) {
                 // This import is complete; process() must not cancel its own caller.
                 importJob = null
@@ -761,8 +770,36 @@ class NatsukoViewModel @JvmOverloads constructor(
                 twitterLink = snapshot.twitterLink,
                 canDeleteChainedOriginals = true,
             )
+            loadMergePreviews()
         } catch (error: Exception) {
             mutableState.update { it.copy(errorMessage = error.userMessage(R.string.backend_downloaded_image_unreadable)) }
+        }
+    }
+
+    /** Decodes one small preview per merge input, in output order, for as long as it is still wanted. */
+    private fun loadMergePreviews() {
+        mergePreviewJob?.cancel()
+        val uris = mutableState.value.inputs.map { it.uri }
+        mergePreviewJob = viewModelScope.launch {
+            for (uri in uris) {
+                if (mutableState.value.let { it.feature != Feature.IMAGE_MERGE || it.inputs.none { input -> input.uri == uri } }) continue
+                // Retain ownership across the dispatcher boundary so cancellation cannot leak
+                // a bitmap decoded just before this job stops waiting for it.
+                var decoded: ImagePreview? = null
+                try {
+                    val preview = withContext(Dispatchers.IO) {
+                        runCatching { mergePreviewLoader.decodePreview(uri).also { decoded = it } }.getOrNull()
+                    }
+                    var published = false
+                    mutableState.update { state ->
+                        published = state.feature == Feature.IMAGE_MERGE && state.inputs.any { it.uri == uri }
+                        if (published) state.copy(mergePreviews = state.mergePreviews + (uri to preview)) else state
+                    }
+                    if (published) decoded = null
+                } finally {
+                    decoded?.bitmap?.recycle()
+                }
+            }
         }
     }
 
@@ -782,6 +819,7 @@ class NatsukoViewModel @JvmOverloads constructor(
             val hasChained = remaining.any { it.uri in chainedOriginalOutputs }
             state.copy(
                 inputs = remaining,
+                mergePreviews = state.mergePreviews.filterKeys { uri -> remaining.any { it.uri == uri } },
                 canDeleteChainedOriginals = hasChained,
                 deleteChainedOriginals = if (hasChained) state.deleteChainedOriginals else false,
             )
@@ -902,10 +940,16 @@ class NatsukoViewModel @JvmOverloads constructor(
                 unpublishedOutcome = null
             }
             val splitAnimation = if (feature == Feature.IMAGE_SPLIT) SplitAnimationState(++splitExportGeneration) else null
+            val mergeAnimation = if (feature == Feature.IMAGE_MERGE) MergeAnimationState(++mergeRunGeneration) else null
             mutableState.update {
                 it.copy(
-                    screen = if (splitAnimation != null) AppScreen.SPLIT_ANIMATION else it.screen,
+                    screen = when {
+                        splitAnimation != null -> AppScreen.SPLIT_ANIMATION
+                        mergeAnimation != null -> AppScreen.MERGE_ANIMATION
+                        else -> it.screen
+                    },
                     splitAnimation = splitAnimation,
+                    mergeAnimation = mergeAnimation,
                     isProcessing = true,
                     progress = ProcessingProgress(0, 1, text(R.string.backend_preparing_processing)),
                     errorMessage = null,
@@ -933,8 +977,12 @@ class NatsukoViewModel @JvmOverloads constructor(
                             } else null,
                             onProgress = progress,
                         ).also { unpublishedOutcome = it }
-                        Feature.IMAGE_MERGE -> mergeProcessor.processWithMergedInputs(snapshot.inputs, snapshot.mergeOptions, progress).also {
+                        Feature.IMAGE_MERGE -> mergeProcessor.processWithMergedInputs(
+                            snapshot.inputs, snapshot.mergeOptions, progress, checkpoint = { workContext.ensureActive() },
+                        ).also {
                             mergedInputUris = it.mergedInputs.mapTo(mutableSetOf()) { input -> input.uri }
+                            // The merged file waits for the snap; a cancelled snap must remove it.
+                            unpublishedOutcome = it.outcome
                         }.outcome
                         Feature.IMAGES_TO_PDF -> imagesToPdfProcessor.process(snapshot.inputs, snapshot.imagesToPdfOptions, progress)
                         Feature.PDF_TO_IMAGES -> pdfToImagesProcessor.process(snapshot.inputs, snapshot.pdfToImagesOptions, progress)
@@ -969,6 +1017,15 @@ class NatsukoViewModel @JvmOverloads constructor(
                     }
                 }
                 val outcome = result.copy(failures = snapshot.importFailures + result.failures)
+                if (mergeAnimation != null) {
+                    mutableState.update { it.copy(mergeAnimation = mergeAnimation.copy(phase = MergeAnimationPhase.MERGED)) }
+                    // Chained originals are deleted only after this wait: cancelling the snap discards
+                    // the merged image and must leave every original in place. Publish at once when
+                    // nobody is watching, as a hidden snap would withhold the result.
+                    state.combine(uiStarted) { current, started ->
+                        !started || current.mergeAnimation?.phase == MergeAnimationPhase.FINISHED
+                    }.first { it }
+                }
                 val originalsToDelete = if (snapshot.deleteChainedOriginals && outcome.outputs.isNotEmpty()) {
                     when (feature) {
                         Feature.VIDEO_TO_GIF -> listOfNotNull(chainedOriginalOutputs[snapshot.inputs.first().uri])
@@ -990,8 +1047,11 @@ class NatsukoViewModel @JvmOverloads constructor(
                     mutableState.update {
                         it.copy(progress = ProcessingProgress(0, 0, text(R.string.backend_deleting_originals)))
                     }
-                    val deletion = withContext(NonCancellable + Dispatchers.IO) {
-                        userStorageRepository.deleteOutputs(originalsToDelete)
+                    // Deleting the originals commits the run. Switching dispatchers inside the
+                    // non-cancellable scope keeps a cancel that lands mid-deletion from throwing
+                    // on the way back, which would discard the result after its sources are gone.
+                    val deletion = withContext(NonCancellable) {
+                        withContext(Dispatchers.IO) { userStorageRepository.deleteOutputs(originalsToDelete) }
                     }
                     deletedOriginalsCount = deletion.fullyDeletedCount
                     originalDeletionFailures = deletion.failures
@@ -1019,6 +1079,7 @@ class NatsukoViewModel @JvmOverloads constructor(
                         cropBorderPreview = null,
                         cropAnimationFinished = false,
                         splitAnimation = null,
+                        mergeAnimation = null,
                         outcome = outcome,
                         deletedOriginalsCount = deletedOriginalsCount,
                         originalDeletionFailures = originalDeletionFailures,
@@ -1033,6 +1094,7 @@ class NatsukoViewModel @JvmOverloads constructor(
                     val next = when {
                         animateCrop -> freshState()
                         splitAnimation != null -> it.copy(screen = snapshot.screen, splitAnimation = null)
+                        mergeAnimation != null -> it.copy(screen = snapshot.screen, mergeAnimation = null)
                         else -> it
                     }
                     next.copy(
@@ -1057,6 +1119,13 @@ class NatsukoViewModel @JvmOverloads constructor(
         val animation = state.splitAnimation
         if (animation?.runId == runId && animation.phase == SplitAnimationPhase.EXPORTED) {
             state.copy(splitAnimation = animation.copy(phase = SplitAnimationPhase.FINISHED))
+        } else state
+    }
+
+    fun finishMergeAnimation(runId: Long) = mutableState.update { state ->
+        val animation = state.mergeAnimation
+        if (animation?.runId == runId && animation.phase == MergeAnimationPhase.MERGED) {
+            state.copy(mergeAnimation = animation.copy(phase = MergeAnimationPhase.FINISHED))
         } else state
     }
 
@@ -1188,7 +1257,7 @@ class NatsukoViewModel @JvmOverloads constructor(
     }
 
     fun back() {
-        if (mutableState.value.screen == AppScreen.CROP_ANIMATION || mutableState.value.screen == AppScreen.SPLIT_ANIMATION) {
+        if (mutableState.value.screen in ANIMATION_SCREENS) {
             cancelProcessing()
             return
         }
@@ -1227,7 +1296,7 @@ class NatsukoViewModel @JvmOverloads constructor(
 
     fun reset() {
         val snapshot = mutableState.value
-        if (snapshot.screen == AppScreen.CROP_ANIMATION || snapshot.screen == AppScreen.SPLIT_ANIMATION) {
+        if (snapshot.screen in ANIMATION_SCREENS) {
             cancelProcessing()
             return
         }
@@ -2014,5 +2083,7 @@ class NatsukoViewModel @JvmOverloads constructor(
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
         private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "mov", "webm", "m4v")
         private const val ESTIMATE_DELAY_MS = 300L
+        /** Back and reset cancel the work behind these screens rather than leave them. */
+        private val ANIMATION_SCREENS = setOf(AppScreen.CROP_ANIMATION, AppScreen.SPLIT_ANIMATION, AppScreen.MERGE_ANIMATION)
     }
 }

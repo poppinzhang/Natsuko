@@ -108,6 +108,9 @@
     <string name="feature_video_to_gif">動画をGIFに変換</string>
     <string name="feature_download_twitter_video">Twitterの動画（GIF）をダウンロード</string>
     <string name="feature_download_twitter_images">Twitterの画像をダウンロード</string>
+    <plurals name="merge_animation_description">
+        <item quantity="other">画像%1$d枚を結合中</item>
+    </plurals>
     <plurals name="main_images_added">
         <item quantity="other">画像を%1$d枚追加しました</item>
     </plurals>

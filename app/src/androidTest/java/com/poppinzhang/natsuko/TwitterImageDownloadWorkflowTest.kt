@@ -41,6 +41,7 @@ import com.poppinzhang.natsuko.model.ProcessingFailure
 import com.poppinzhang.natsuko.model.ProcessingOutcome
 import com.poppinzhang.natsuko.model.UiText
 import com.poppinzhang.natsuko.ui.AppScreen
+import com.poppinzhang.natsuko.ui.MergeAnimationPhase
 import com.poppinzhang.natsuko.ui.NatsukoApp
 import com.poppinzhang.natsuko.ui.NatsukoUiState
 import com.poppinzhang.natsuko.ui.NatsukoViewModel
@@ -211,6 +212,7 @@ class TwitterImageDownloadWorkflowTest {
         assertNull(configured.outcome)
 
         viewModel.process()
+        finishMergeAnimation(viewModel)
         val mergedState = awaitPublicCopy(viewModel)
         val mergedArtifact = mergedState.outcome!!.outputs.single()
         assertEquals("image/png", mergedArtifact.mimeType)
@@ -260,6 +262,7 @@ class TwitterImageDownloadWorkflowTest {
 
         viewModel.updateMergeDirection(MergeDirection.HORIZONTAL)
         viewModel.process()
+        finishMergeAnimation(viewModel)
         val mergedState = awaitPublicCopy(viewModel)
         val mergedArtifact = mergedState.outcome!!.outputs.single()
         assertPublicCopy(mergedArtifact)
@@ -306,6 +309,7 @@ class TwitterImageDownloadWorkflowTest {
         assertTrue(viewModel.state.value.canDeleteChainedOriginals)
         viewModel.updateMergeDirection(MergeDirection.HORIZONTAL)
         viewModel.process()
+        finishMergeAnimation(viewModel)
         val mergedState = awaitPublicCopy(viewModel)
         val mergedArtifact = mergedState.outcome!!.outputs.single()
 
@@ -351,6 +355,7 @@ class TwitterImageDownloadWorkflowTest {
 
         viewModel.updateMergeDirection(MergeDirection.HORIZONTAL)
         viewModel.process()
+        finishMergeAnimation(viewModel)
         val mergedState = awaitOutcome(viewModel)
 
         assertEquals(1, mergedState.outcome!!.failures.size)
@@ -420,6 +425,7 @@ class TwitterImageDownloadWorkflowTest {
         assertFalse(repicked.deleteChainedOriginals)
         composeRule.onNodeWithTag("delete-original-images-checkbox").assertDoesNotExist()
         viewModel.process()
+        finishMergeAnimation(viewModel)
         awaitOutcome(viewModel)
 
         assertTrue(originalOutputs.all { it.file.isFile })
@@ -569,6 +575,13 @@ class TwitterImageDownloadWorkflowTest {
         viewModel.updateTwitterLink(LINK)
         viewModel.downloadTwitterImages()
         return if (expectPublicCopy) awaitPublicCopy(viewModel) else awaitOutcome(viewModel)
+    }
+
+    // A merge result waits for the merge animation, which only plays while the test advances
+    // frames. These tests are about the chained files, so they report the animation themselves.
+    private suspend fun finishMergeAnimation(viewModel: NatsukoViewModel) {
+        awaitState(viewModel) { it.mergeAnimation?.phase == MergeAnimationPhase.MERGED || it.errorMessage != null }
+            .mergeAnimation?.let { viewModel.finishMergeAnimation(it.runId) }
     }
 
     private suspend fun awaitOutcome(viewModel: NatsukoViewModel): NatsukoUiState = awaitState(viewModel) {

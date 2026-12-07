@@ -108,6 +108,10 @@
     <string name="feature_video_to_gif">Video to GIF</string>
     <string name="feature_download_twitter_video">Download Twitter videos (GIFs)</string>
     <string name="feature_download_twitter_images">Download Twitter images</string>
+    <plurals name="merge_animation_description">
+        <item quantity="one">Merging %1$d image</item>
+        <item quantity="other">Merging %1$d images</item>
+    </plurals>
     <plurals name="main_images_added">
         <item quantity="one">%1$d image added</item>
         <item quantity="other">%1$d images added</item>
