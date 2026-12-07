@@ -403,7 +403,7 @@ class CropBlackBorderWorkflowTest {
                 val alias = matches.singleOrNull { it.activityInfo.name == SHARE_COMPONENT }
                 assertNotNull("Crop share target must resolve for $action and $mimeType", alias)
                 assertTrue(alias!!.activityInfo.exported)
-                assertEquals("com.poppinzhang.natsuko.MainActivity", alias.activityInfo.targetActivity)
+                assertEquals("com.poppinzhang.natsuko.CropBlackBorderShareActivity", alias.activityInfo.targetActivity)
                 assertEquals(context.getString(R.string.share_crop_black_border), alias.loadLabel(manager).toString())
             }
             for (mimeType in listOf("application/pdf", "video/mp4", "text/plain")) {

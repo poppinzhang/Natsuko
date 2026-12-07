@@ -20,5 +20,16 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+        <provider
+            android:name="com.poppinzhang.natsuko.CropShareTestProvider"
+            android:authorities="com.poppinzhang.natsuko.crop.tests"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <activity
+            android:name="com.poppinzhang.natsuko.CropShareTestHostActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.poppinzhang.natsuko.crop.test.host"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 </manifest>

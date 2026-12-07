@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crop_share_status_pair">%1$s · %2$s</string>
+    <string name="crop_share_unchanged">除去できる黒い余白はありません</string>
+    <plurals name="crop_share_processed">
+        <item quantity="other">%1$d枚の画像を処理しました</item>
+    </plurals>
+    <string name="crop_share_partial">%2$d枚中%1$d枚を処理、%3$d枚失敗</string>
+    <string name="crop_share_saved_to">%1$sに保存しました</string>
+    <string name="crop_share_save_failed">保存先に保存できず、アプリ内に保持</string>
+    <string name="crop_share_save_partly_failed">%1$d枚を保存先に保存できず、アプリ内に保持</string>
+    <string name="crop_share_single_failed">この画像の黒い余白を除去できませんでした</string>
+    <string name="crop_share_all_failed">%1$d枚すべてで黒い余白を除去できませんでした</string>
+    <string name="crop_share_channel">バックグラウンド処理</string>
+    <string name="crop_share_notification">黒い余白を除去中</string>
+</resources>

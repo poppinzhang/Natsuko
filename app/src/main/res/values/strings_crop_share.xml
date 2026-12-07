@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="crop_share_status_pair">%1$s · %2$s</string>
+    <string name="crop_share_unchanged">No black borders found</string>
+    <plurals name="crop_share_processed">
+        <item quantity="one">%1$d image processed</item>
+        <item quantity="other">%1$d images processed</item>
+    </plurals>
+    <string name="crop_share_partial" tools:ignore="PluralsCandidate">%1$d/%2$d processed, %3$d failed</string>
+    <string name="crop_share_saved_to">Saved to %1$s</string>
+    <string name="crop_share_save_failed">User storage save failed; kept in app folder</string>
+    <string name="crop_share_save_partly_failed" tools:ignore="PluralsCandidate">%1$d not saved to user storage; kept in app folder</string>
+    <string name="crop_share_single_failed">Unable to remove black borders from this image</string>
+    <string name="crop_share_all_failed" tools:ignore="PluralsCandidate">Unable to remove black borders from any of the %1$d images</string>
+    <string name="crop_share_channel">Background processing</string>
+    <string name="crop_share_notification">Removing black borders</string>
+</resources>

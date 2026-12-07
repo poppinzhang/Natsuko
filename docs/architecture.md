@@ -2,14 +2,14 @@
 
 ## 边界
 
-应用采用单 Activity + Jetpack Compose。`NatsukoViewModel` 只负责工作流状态与调度，耗时操作统一在 `Dispatchers.IO` 上运行；处理器不依赖 UI，并通过回调报告进度。
+应用内界面采用单 Activity（`MainActivity`）+ Jetpack Compose；系统分享导入的“去除黑边”则由无界面的 `CropBlackBorderShareActivity`、`CropBlackBorderShareService` 与 `CropBlackBorderStatusActivity` 在后台独立完成，不启动或唤醒 `MainActivity`。`NatsukoViewModel` 只负责应用内工作流状态与调度，耗时操作统一在 `Dispatchers.IO` 上运行；处理器不依赖 UI，并通过回调报告进度。
 
 - `ui/`：首页、设置、配置、推文链接输入、进度、结果与分享操作。
 - `data/ShareImportParser`：解析 `ACTION_SEND`、`ACTION_SEND_MULTIPLE`、`ClipData` 和 `EXTRA_STREAM`，去重 URI。
 - `data/DocumentResolver`：从 `ContentResolver` 获取文件名和 MIME 类型。
 - `data/twitter/`：推文链接规范化、X 官方元数据解析与访问状态分类、本机加密登录态存储、HTTPS 流式下载与网络边界校验。
 - `data/update/`：应用更新。GitHub Release 版本信息解析与版本比较、受限 HTTPS 下载与校验，以及通过系统 `PackageInstaller` 覆盖安装。
-- `processing/`：图片/PDF/GIF 处理器、推特下载调度与可单测的布局、黑边检测和帧计划算法；图片调整的几何计算、单次重采样导出与试编码会话；离线敏感信息识别（内置 Tesseract OCR、结构化／部分隐藏联系方式与带标签字段识别、内置百度 LAC Lite 原精度纯 JVM 中文人名识别、纯色竖向聊天头像与紧邻昵称几何定位、系统正脸检测、ZXing 二维码检测）与多样式压平打码处理器。
+- `processing/`：图片/PDF/GIF 处理器、推特下载调度与可单测的布局、黑边检测和帧计划算法；无界面去黑边分享调度与完成状态格式化（`HeadlessCropBlackBorderRunner`、`CropBlackBorderShareStatusFormatter`）；图片调整的几何计算、单次重采样导出与试编码会话；离线敏感信息识别（内置 Tesseract OCR、结构化／部分隐藏联系方式与带标签字段识别、内置百度 LAC Lite 原精度纯 JVM 中文人名识别、纯色竖向聊天头像与紧邻昵称几何定位、系统正脸检测、ZXing 二维码检测）与多样式压平打码处理器。
 - `processing/video/FfmpegVideoEngine`：共用的视频处理入口，负责 FFprobe 元数据探测、FFmpeg 滤镜与编码流程；`FfmpegRunner` 管理原生进程、进度及取消。功能处理器负责 URI 暂存、任务目录和输出管理。当前和后续所有视频资源处理都复用此层。
 - `data/OutputRepository`：创建每次运行的应用专属目录，生成 FileProvider URI；存储层管理持久输出设置，并将成品直接发布到默认 Download 目录或获授权的自定义目录下的功能子目录，不创建用户可见的运行时间戳目录。
 
@@ -22,20 +22,20 @@
 界面文案通过 Android 语言资源解析；默认资源使用英文，简体中文、繁体中文、韩语和日文资源独立维护，后续功能同步维护全部五种语言。语言选择使用系统 `LocaleManager`，由 Android 保存并与系统应用语言设置同步。状态中的进度、错误及结果说明以资源标识和参数保留，在显示时根据当前配置解析，避免语言切换后残留旧文案。详见 [国际化与语言设置](i18n.md)。
 
 1. 用户在首页选择功能，系统选择器只显示匹配类型；推特下载进入链接输入页，复制图片位置先进入源信息图片选择页，由用户点击按钮后再打开系统文件选择器。也可在其他应用的分享面板中选择一个 Natsuko 功能。
-2. URI 经过去重、MIME/扩展名校验后进入对应流程。不匹配项被跳过，全部无效时显示错误。“去除黑边”在本地选择或分享导入后立即自动处理；“图片调整”“图片分割”与“敏感信息打码”每次处理单张静态图片（多张分享时先由用户选择其中一张，“敏感信息打码”在设备本地识别候选区域后进入检查页）；其余功能进入配置页。
+2. URI 经过去重、MIME/扩展名校验后进入对应流程。不匹配项被跳过，全部无效时显示错误。“去除黑边”在本地选择或分享导入后立即自动处理（其中分享导入在后台无界面执行，不进入主界面）；“图片调整”“图片分割”与“敏感信息打码”每次处理单张静态图片（多张分享时先由用户选择其中一张，“敏感信息打码”在设备本地识别候选区域后进入检查页）；其余功能进入配置页。
 3. 需要配置时，用户调整参数和顺序并开始处理，配置页保留在内存中。去除黑边逐张自动处理。应用内选图时，处理器将首张原图的缩略图和实际裁剪坐标提供给动效页。后台处理与动效均完成后进入结果页。耗时较长的批次继续显示文件进度，用户可以取消。详见[去除黑边](crop_black_border.md)。图片分割从操作页或预览页进入专用动效页，复用编辑预览和导出坐标，彩线绘制与后台导出均完成后切片分开。取消或导出失败时返回原页面，详见[图片分割](image_split.md)。图片拼接从配置页进入专用动效页，不显示进度对话框：各图按配置的顺序与布局分开并描上彩线，描线与后台拼接均完成后合拢。取消或拼接失败时返回配置页，详见[图片拼接](image_merge.md)。
-4. 结果页保留成功文件和逐文件错误。去除黑边在标题下方展示单张成品或整批缩略图墙。图片分割在同一位置按切分方向展示导出的 PNG。图片拼接在同一位置展示拼接成品。通过系统分享导入的去除黑边任务全部成功后返回首页，通过“查看结果”可再次打开成品，直至新工作流开始或用户重置。处理或用户目录保存失败时直接进入结果页。
+4. 结果页保留成功文件和逐文件错误。去除黑边在标题下方展示单张成品或整批缩略图墙。图片分割在同一位置按切分方向展示导出的 PNG。图片拼接在同一位置展示拼接成品。通过系统分享导入的去除黑边任务不进入结果页或首页，在后台完成处理及可选用户目录自动保存后，直接在当前前台应用上方弹出简短的 Toast 完成提示（涵盖已去除黑边、未检测到黑边、批量计数、部分或全部失败，以及保存位置或用户目录保存失败并保留应用专属副本）。
 5. 处理器先将输出写入应用专属目录。启用“保存至用户存储目录”时，随后自动保存到所设用户目录，结果页显示保存进度和实际保存位置；否则直接展示应用专属输出。
 6. 开关关闭时，结果页在“保存位置”下方提供同一开关。开启即保存本次结果，并持久启用后续自动保存；保存失败按文件报告并保留应用专属副本，重试只处理尚未保存成功的文件。
 7. 打开或分享使用对应结果的 `content://` URI，并给予接收应用临时只读授权；已保存结果使用用户目录 URI，应用专属结果使用 `FileProvider` URI。完整目录与授权规则见 [输出存储](output_storage.md)。
 
 ## 分享入口
 
-Manifest 定义十一个带独立名称与 MIME 过滤器的 `activity-alias`：图片拼接、图片分割、去除黑边、图片转 PDF、PDF 转图片、视频转 GIF、下载推特视频（GIF）、下载推特图片、图片调整、复制图片位置、敏感信息打码。入口组件名决定功能，URI 同时从 `ClipData` 和 extras 读取，以兼容不同发送方。`CropBlackBorderShare` 接收 `image/*` 的 `ACTION_SEND` 和 `ACTION_SEND_MULTIPLE`，支持单张截图和多图分享导入。
+Manifest 定义十一个带独立名称与 MIME 过滤器的 `activity-alias`：图片拼接、图片分割、去除黑边、图片转 PDF、PDF 转图片、视频转 GIF、下载推特视频（GIF）、下载推特图片、图片调整、复制图片位置、敏感信息打码。其中 `CropBlackBorderShare` 指向无界面的 `CropBlackBorderShareActivity`，接收 `image/*` 的 `ACTION_SEND` 和 `ACTION_SEND_MULTIPLE`，支持单张截图和多图分享导入；其余十个分享目标指向 `MainActivity`，由入口组件名决定功能。URI 同时从 `ClipData` 和 extras 读取，以兼容不同发送方。
 
-分享导入会自动进入所选功能的处理流程。“去除黑边”使用固定的保守检测规则，导入后直接开始自动处理；四项文件配置功能在正式处理前保留配置确认。`ImageAdjustmentShare`、`ImageSplitShare` 与 `SensitiveRedactionShare` 接收单张或多张 `image/*`（多张有效图片时先由用户选择其中一张），分别进入单图编辑页或离线识别后的打码检查页，不触发自动导出；存在未导出的图片调整编辑时，新的导入需先确认放弃。`DownloadTwitterVideoShare` 与 `DownloadTwitterImagesShare` 只接收 `text/plain` 的 `ACTION_SEND`，从 `EXTRA_TEXT` 与 `ClipData.text` 提取唯一推文链接，进入对应链接页后由用户点击下载，不解引用分享方提供的文件 URI。
+分享导入会自动进入所选功能的处理流程。“去除黑边”（`CropBlackBorderShare`）由 `Theme.NoDisplay` 的 `CropBlackBorderShareActivity`（`taskAffinity=""`、`excludeFromRecents="true"`、`noHistory="true"`）在 `onCreate()` 中去重 URI、向串行 `shortService` 前台服务 `CropBlackBorderShareService` 转发临时只读 URI 授权后立即结束，不启动或唤醒 `MainActivity`、不打断发送方前台应用，也不加入最近任务；服务调用 `HeadlessCropBlackBorderRunner` 按固定的保守检测规则自动处理并执行可选的用户目录保存，完成后通过 `CropBlackBorderShareStatusFormatter` 生成简短的屏幕 Toast 提示（Android 16 下若通知未开启，则趁分享后的后台启动宽限期拉起未导出的 `Theme.NoDisplay` `CropBlackBorderStatusActivity` 发送 Toast 后立即销毁，避免系统静默丢弃提示）。其余十个分享入口进入 `MainActivity`：四项文件配置功能（图片拼接、图片转 PDF、PDF 转图片、视频转 GIF）在正式处理前保留配置确认；`CopyLocationShare` 先校验位置来源图片再由用户选择目标图片；`ImageAdjustmentShare`、`ImageSplitShare` 与 `SensitiveRedactionShare` 接收单张或多张 `image/*`（多张有效图片时先由用户选择其中一张），分别进入单图编辑页或离线识别后的打码检查页，不触发自动导出，且存在未导出的图片调整编辑时新的导入需先确认放弃；`DownloadTwitterVideoShare` 与 `DownloadTwitterImagesShare` 只接收 `text/plain` 的 `ACTION_SEND`，从 `EXTRA_TEXT` 与 `ClipData.text` 提取唯一推文链接，进入对应链接页后由用户点击下载，不解引用分享方提供的文件 URI。
 
-一次分享只导入一次。活动因配置变化重建时沿用已有工作流；用户按返回键结束分享任务后，再从最近任务打开它，系统会重新投递创建该任务的分享 Intent，并带上 `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`。`ShareImportParser.isNewShare` 将它识别为已经处理过的分享，应用直接显示首页，不重复导入或自动处理。此行为自 1.3.5 起提供，记录于 [CHANGELOG 的 1.3.5 条目](../CHANGELOG.md#135)。
+一次分享只导入一次。`MainActivity` 因配置变化重建时沿用已有工作流；用户按返回键结束进入 `MainActivity` 的分享任务后，再从最近任务打开它，系统会重新投递创建该任务的分享 Intent，并带上 `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`。`ShareImportParser.isNewShare` 将它识别为已经处理过的分享，应用直接显示首页，不重复导入或自动处理；`CropBlackBorderShareActivity` 不进入最近任务，同样通过 `ShareImportParser.isNewShare` 忽略带 `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` 的历史重放，不重复处理也不弹出提示。历史重放防重自 1.3.5 起提供，记录于 [CHANGELOG 的 1.3.5 条目](../CHANGELOG.md#135)。
 
 ## 图片调整
 

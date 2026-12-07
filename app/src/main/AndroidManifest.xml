@@ -6,6 +6,8 @@
          has allowed installs from Natsuko, an update they confirm in the app needs no second prompt. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Headless share import: black-border cropping continues briefly after its no-display activity finishes. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -31,12 +33,37 @@
             </intent-filter>
         </activity>
 
+        <!-- Headless black-border removal share entry: never opens MainActivity or pollutes Recents. -->
+        <activity
+            android:name=".CropBlackBorderShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:finishOnTaskLaunch="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Ephemeral no-display activity used on Android 16 to show the completion Toast without suppression. -->
+        <activity
+            android:name=".CropBlackBorderStatusActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:finishOnTaskLaunch="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <service
+            android:name=".CropBlackBorderShareService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
         <activity-alias
             android:name=".share.CropBlackBorderShare"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="@string/share_crop_black_border"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".CropBlackBorderShareActivity">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />

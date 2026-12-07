@@ -25,7 +25,7 @@ When the user selects a feature, navigate to an image picker where they can choo
 After an image is selected:
 
 * If the selected feature requires additional configuration or options, open a dedicated screen for that feature and allow the user to configure the processing parameters.
-* If the feature can process the image immediately without additional input, start processing directly. By default, show a success message and return to the main screen. For in-app black-border cropping, show the first selected image's crop animation and then open the result screen.
+* If the feature can process the image immediately without additional input, start processing directly. By default, show a success message and return to the main screen. For in-app black-border cropping, show the first selected image's crop animation and then open the result screen; for share-import black-border cropping, run headlessly in the background without opening `MainActivity` or interrupting the foreground app, and show an on-screen completion Toast.
 
 All newly generated images must be saved to an application-specific image directory managed by this app.
 
@@ -137,7 +137,7 @@ Read the relevant feature document before changing behavior. Keep parameter limi
 | Manual update check against GitHub Releases, download verification, and installation through Android's package installer | [App update](docs/app_update.md) |
 | Offline dependency notices and license maintenance | [About](docs/about.md) and [native licenses](docs/native_licenses.md) |
 
-Share targets must preserve each feature's workflow: black-border removal starts automatic processing; a shared post opens download confirmation; image adjustment and image split open their editors after choosing one image when necessary; sensitive redaction runs on-device recognition and opens its review screen after choosing one image when necessary; location copying validates a source before selecting targets. The remaining conversion features open their configuration screens. Keep activity aliases, MIME filters, and parser tests aligned with these workflows.
+Share targets must preserve each feature's workflow: black-border removal (`CropBlackBorderShare`) runs automatic processing headlessly via `CropBlackBorderShareActivity` and `CropBlackBorderShareService` without opening `MainActivity` or disrupting the foreground app, showing an on-screen completion Toast (while in-app selection still plays the crop animation and opens the result screen); a shared post opens download confirmation; image adjustment and image split open their editors after choosing one image when necessary; sensitive redaction runs on-device recognition and opens its review screen after choosing one image when necessary; location copying validates a source before selecting targets. The remaining conversion features open their configuration screens. Keep activity aliases, target activities, MIME filters, and share/parser tests aligned with these workflows.
 
 Generated files first go to app-specific storage. Optional user-directory saving uses `Download/Natsuko/<feature>/` or an authorized custom directory, without an additional timestamp folder in the user-visible destination. Preserve app-specific results when user-directory saving fails, and retry only files that have not been saved successfully.
 
